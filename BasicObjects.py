@@ -7,61 +7,43 @@ from dataclasses import dataclass
 from abc import ABC, abstractmethod
 from os import path
 
-class Singleton:
-    __instance: Singleton = None
-
-    def __new__(cls) -> Singleton:
-        if (cls.__instance == None):
-            cls.__instance = super().__new__(cls)
-        return cls.__instance
-
-class Config(Singleton):
-    def __init__(self) -> None:
-        self.__FIXED_DT: float = 1 / 50
-        self.__MAX_DT: float = 1 / 20
-        self.__MAX_FPS: int = 1000
-        self.__screen_size: Vector2 = Vector2(1920, 1080)
-
-    @property
-    def FIXED_DT(self) -> float:
-        return self.__FIXED_DT
-
-    @property
-    def MAX_DT(self) -> float:
-        return self.__MAX_DT
-
-    @property
-    def MAX_FPS(self) -> int:
-        return self.__MAX_FPS
-
-    @property
-    def screen_size(self) -> Vector2:
-        return self.__screen_size
+class Config:
+    FIXED_DT: float = 1 / 50
+    MAX_DT: float = 1 / 20
+    MAX_FPS: int = 1000
+    screen_size: Vector2 = Vector2(1920, 1080)
 
 class Frame:
-    __dt: float  = 0
+    __dt: float = 0
     __fixed_steps: float = 0
-
+    __SCREEN: pygame.Surface = None
+    __CLOCK: pygame.Clock = None
+    __RENDER_GROUPS: list[pygame.sprite.Group] = []
     def __init__(self) -> None:
         screen_flags = pygame.FULLSCREEN | pygame.SCALED
-        config: Config = Config()
-        self.__SCREEN: pygame.Surface = pygame.display.set_mode(config.screen_size, screen_flags)
-        self.__CLOCK: pygame.Clock = pygame.time.Clock()
-        self.__RENDER_GROUPS: list[pygame.sprite.Group] = []
+        Frame.__SCREEN = pygame.display.set_mode(Config.screen_size, screen_flags)
+        Frame.__CLOCK = pygame.time.Clock()
 
     @classmethod
     def dt(cls) -> float:
         return cls.__dt
 
     @classmethod
-    def fixed_steps(cls) -> int:
+    def FIXED_DT(cls) -> float:
+        return Config.FIXED_DT
+
+    @classmethod
+    def fixed_steps(cls) -> float:
         return cls.__fixed_steps
 
+    @classmethod
+    def screen_size(cls) -> Vector2:
+        return Vector2(cls.__SCREEN.size)
+
     def next(self) -> None:
-        config: Config = Config()
         Frame.__fixed_steps -= int(Frame.__fixed_steps)
-        Frame.__dt = clamp(self.__CLOCK.tick(config.MAX_FPS) / 1000, 0, config.MAX_DT)
-        Frame.__fixed_steps += Frame.__dt / config.FIXED_DT
+        Frame.__dt = clamp(Frame.__CLOCK.tick(Config.MAX_FPS) / 1000, 0, Config.MAX_DT)
+        Frame.__fixed_steps += Frame.__dt / Config.FIXED_DT
 
     def render(self) -> None:
         self.__SCREEN.fill("#333333")
@@ -107,8 +89,7 @@ class BasicSprite(pygame.sprite.Sprite):
         return self.pos + self.edge_offset
 
     def _set_center(self, pos: Vector2) -> None:
-        config: Config = Config()
-        pos: Vector2 = round_vector2(vector2_mult(pos, config.screen_size))
+        pos: Vector2 = round_vector2(vector2_mult(pos, Frame.screen_size()))
         self.rect = self.rect.move_to(center=pos)
 
     def _move_to(self, new_pos: Vector2) -> None:
@@ -119,8 +100,7 @@ class BasicSprite(pygame.sprite.Sprite):
         self._move_to(self.pos + offset)
 
     def __rescale(self) -> None:
-        config: Config = Config()
-        size: Vector2 = round_vector2(vector2_mult(self.size, config.screen_size))
+        size: Vector2 = round_vector2(vector2_mult(self.size, Frame.screen_size()))
         self.image = pygame.transform.scale(self.image, size)
         self.rect = self.image.get_rect()
         self._set_center(self.pos)
@@ -242,7 +222,8 @@ class InterpolationSystem:
 
     def interpolate_pos(self, pos: Vector2) -> Vector2:
         step: Vector2 = pos - self.__last_pos
-        progress: float = Frame.fixed_steps() - int(Frame.fixed_steps())
+        fixed_steps: float = Frame.fixed_steps()
+        progress: float = fixed_steps - int(fixed_steps)
         return self.__last_pos + step * progress
 
 class Interpolatable(ABC):

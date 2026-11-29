@@ -1,5 +1,5 @@
 {
-    "size_factor": 1,
+    "level_size": [16, 9],
     "tilemap_size": [32, 18],
     "player": {
         "spr": "Char.png",

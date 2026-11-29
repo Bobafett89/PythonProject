@@ -28,9 +28,6 @@
 - [x] Сделать FSM для Level
 
 ## Модуль 6
-- [ ] Singleton Game
-- [ ] Singleton Frame
-- [x] Singleton Config
 - [ ] Реализовать систему ивентов
 
 ## Модуль 7

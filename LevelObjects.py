@@ -1,6 +1,7 @@
 import pygame
 from pygame import Vector2
-from BasicObjects import BasicSprite, PlayerDiff, JumpParams, DashParams, Transform, InterpolationSystem, Interpolatable, JumpInfo, DashInfo, Config
+from BasicObjects import BasicSprite, PlayerDiff, JumpParams, DashParams, Transform, InterpolationSystem, Interpolatable, JumpInfo, DashInfo, Frame
+
 from Utils import in_rect, direction, trunc_vector2, vector2_div, vector2_mult, abs_vector2, Interval
 from math import ceil
 from collections.abc import Callable
@@ -14,7 +15,6 @@ class LevelState(Enum):
     FINISHED = auto()
     
 class Level:
-    __DEF_LEVEL_SIZE: Vector2 = Vector2(16, 9)
     __DEF_TILEMAP_LAYERS: list[str] = ["ground", "hazard"]
 
     def __init__(self, generator: Callable[[Level], None], tilemap_size: Vector2) -> None:
@@ -103,8 +103,6 @@ class Level:
             return valid_tilemap
 
         def generator(level: Level) -> None:
-            level_size: Vector2 = cls.__DEF_LEVEL_SIZE * level_struct["size_factor"]
-
             def point_to_vector(point: list[float | int]) -> Vector2:
                 return Vector2(point[0], point[1])
 
@@ -125,6 +123,7 @@ class Level:
                             tile_pos: Vector2 = point_to_vector(pos)
                             add_tile(tile["spr"], tile_pos)
 
+            level_size: Vector2 = point_to_vector(level_struct["level_size"])
             def to_screen_vector(level_vector: Vector2) -> Vector2:
                 return vector2_div(level_vector, level_size)
 
@@ -169,7 +168,7 @@ class Level:
                     item_diff: PlayerDiff = PlayerDiff(item["diff"][0], item["diff"][1], item["diff"][2], item["diff"][3])
                     level.add_moving_item(item["spr"], Transform(item_size, item_pos), item_diff, item_speed, item_dest)
 
-        valid_size_factor: bool = has_keys("size_factor", level_struct, int)
+        valid_level_size: bool = has_keys("level_size", level_struct, list) and validate_point(level_struct["level_size"], True)
 
         valid_tiles: bool = has_keys("tilemap_size", level_struct, list) and validate_point(level_struct["tilemap_size"], True)
 
@@ -230,7 +229,7 @@ class Level:
 
         valid_tilemaps: bool = valid_tiles and valid_ground and valid_hazard
         valid_items: bool = valid_static_items and valid_moving_items
-        if (not (valid_size_factor and valid_player and valid_tilemaps and valid_finishes and valid_items)):
+        if (not (valid_level_size and valid_player and valid_tilemaps and valid_finishes and valid_items)):
             raise RuntimeError("Not valid structure of a level")
 
         return generator
@@ -333,11 +332,11 @@ class Level:
 class Player(BasicSprite, Interpolatable):
     def __init__(self, sprite_path: str, transform: Transform, jump: JumpParams, dash: DashParams, tilemap: Tilemap) -> None:
         super().__init__(sprite_path, transform)
-        config: Config = Config()
-        jump_force: float = 2 * jump.height / jump.time * config.FIXED_DT
-        gravity: float = jump_force / jump.time * config.FIXED_DT
-        speed: float = jump.dist / (2 * jump.time) * config.FIXED_DT
-        dash_speed: float = dash.dist / dash.time * config.FIXED_DT
+        FIXED_DT: float = Frame.FIXED_DT()
+        jump_force: float = 2 * jump.height / jump.time * FIXED_DT
+        gravity: float = jump_force / jump.time * FIXED_DT
+        speed: float = jump.dist / (2 * jump.time) * FIXED_DT
+        dash_speed: float = dash.dist / dash.time * FIXED_DT
 
         self.__PHYSICS: PhysicsSystem = PhysicsSystem(speed, jump_force, gravity, dash.dist, dash_speed)
         self.__TILEMAP: Tilemap = tilemap
@@ -487,8 +486,7 @@ class PowerUp(Collectable):
 class MovingPowerUp(PowerUp, Interpolatable):
     def __init__(self, sprite_path: str | None, transform: Transform, player: type[BasicSprite], diff: PlayerDiff, speed: float, destination: Vector2) -> None:
         super().__init__(sprite_path, transform, player, diff)
-        config: Config = Config()
-        self.__SPEED: float = speed * config.FIXED_DT
+        self.__SPEED: float = speed * Frame.FIXED_DT()
         self.__START: Vector2 = self.pos.copy()
         self.__DESTINATION: Vector2 = destination
         self.__DIR: Vector2 = (self.__DESTINATION - self.__START).normalize()

@@ -61,25 +61,25 @@ classDiagram
 	Player --o InterpolationSystem
 	Player ..> Tilemap
 	Player ..|> Interpolatable
-	Player ..> Config
+	Player ..> Frame
 	Tilemap --o BasicSprite
 	Collectable --|> BasicSprite
 	PowerUp --|> Collectable
 	MovingPowerUp --|> PowerUp
 	MovingPowerUp --o InterpolationSystem
 	MovingPowerUp ..|> Interpolatable
-	MovingPowerUp ..> Config
+	MovingPowerUp ..> Frame
 	UI --* UIScreen
 	UIScreen --* Text
 	UIScreen --* Button
 	Text --|> BasicSprite
-	Text ..> Config
+	Text ..> Frame
 	Button --|> BasicSprite
 	Button ..> Control
-	Button ..> Config
+	Button ..> Frame
 	Frame ..> Config
 	BasicSprite --|> pygame.sprite.Sprite
-	BasicSprite ..> Config
+	BasicSprite ..> Frame
 	PhysicsSystem ..> BasicSprite
 	PhysicsSystem ..> Tilemap
 	class Game {
@@ -184,11 +184,10 @@ classDiagram
 		+update()
 	}
 	class Config {
-		<<Singleton>>
-		+FIXED_DT: float
-		+MAX_DT: float
-		+MAX_FPS: int
-		+screen_size: Vector2
+		+FIXED_DT
+		+MAX_DT
+		+MAX_FPS
+		+screen_size
 	}
 	class Frame {
 		-SCREEN
@@ -197,7 +196,9 @@ classDiagram
 		-dt
 		-fixed_steps
 		+dt()
+		+FIXED_DT()
 		+fixed_steps()
+		+screen_size()
 		+next()
 		+render()
 		+add_sprite_group()
@@ -288,26 +289,26 @@ classDiagram
 	Player ..> JumpParams
 	Player ..> DashParams
 	Player ..|> Interpolatable
-	Player ..> Config
+	Player ..> Frame
 	Tilemap --o BasicSprite
 	Collectable--|> BasicSprite
 	PowerUp --|> Collectable
 	MovingPowerUp --|> PowerUp
 	MovingPowerUp --o InterpolationSystem
 	MovingPowerUp ..|> Interpolatable
-	MovingPowerUp ..> Config
+	MovingPowerUp ..> Frame
 	UI --* UIScreen
 	UIScreen --* Text
 	UIScreen --* Button
 	Text --|> BasicSprite
-	Text ..> Config
+	Text ..> Frame
 	Button --|> BasicSprite
 	Button ..> Control
-	Button ..> Config
+	Button ..> Frame
 	Frame ..> Config
 	BasicSprite --|> pygame.sprite.Sprite
 	BasicSprite --* Transform
-	BasicSprite ..> Config
+	BasicSprite ..> Frame
 	Control --* Command
 	PhysicsSystem --* JumpInfo
 	PhysicsSystem --* DashInfo
@@ -423,7 +424,6 @@ classDiagram
 		+update() Control | None
 	}
 	class Config {
-		<<Singleton>>
 		+FIXED_DT: float
 		+MAX_DT: float
 		+MAX_FPS: int
@@ -437,7 +437,9 @@ classDiagram
 		-dt: float
 		-fixed_steps: float
 		+dt() float
+		+FIXED_DT() float
 		+fixed_steps() float
+		+screen_size() Vector2
 		+next() None
 		+render() None
 		+add_sprite_group(group: pygame.sprite.Group) None

@@ -7,14 +7,15 @@ from dataclasses import dataclass
 from abc import ABC, abstractmethod
 from os import path
 
-class Config:
-    __instance: Config = None
+class Singleton:
+    __instance: Singleton = None
 
-    def __new__(cls) -> Config:
+    def __new__(cls) -> Singleton:
         if (cls.__instance == None):
             cls.__instance = super().__new__(cls)
         return cls.__instance
 
+class Config(Singleton):
     def __init__(self) -> None:
         self.__FIXED_DT: float = 1 / 50
         self.__MAX_DT: float = 1 / 20

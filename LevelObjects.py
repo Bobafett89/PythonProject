@@ -1,6 +1,6 @@
 import pygame
 from pygame import Vector2
-from BasicObjects import BasicSprite, PlayerDiff, JumpParams, DashParams, Transform, InterpolationSystem, Interpolatable, JumpInfo, DashInfo
+from BasicObjects import BasicSprite, PlayerDiff, JumpParams, DashParams, Transform, InterpolationSystem, Interpolatable, JumpInfo, DashInfo, Config
 from Utils import in_rect, direction, trunc_vector2, vector2_div, vector2_mult, abs_vector2, Interval
 from math import ceil
 from collections.abc import Callable
@@ -333,10 +333,11 @@ class Level:
 class Player(BasicSprite, Interpolatable):
     def __init__(self, sprite_path: str, transform: Transform, jump: JumpParams, dash: DashParams, tilemap: Tilemap) -> None:
         super().__init__(sprite_path, transform)
-        jump_force: float = 2 * jump.height / jump.time * self.FIXED_DT
-        gravity: float = jump_force / jump.time * self.FIXED_DT
-        speed: float = jump.dist / (2 * jump.time) * self.FIXED_DT
-        dash_speed: float = dash.dist / dash.time * self.FIXED_DT
+        config: Config = Config()
+        jump_force: float = 2 * jump.height / jump.time * config.FIXED_DT
+        gravity: float = jump_force / jump.time * config.FIXED_DT
+        speed: float = jump.dist / (2 * jump.time) * config.FIXED_DT
+        dash_speed: float = dash.dist / dash.time * config.FIXED_DT
 
         self.__PHYSICS: PhysicsSystem = PhysicsSystem(speed, jump_force, gravity, dash.dist, dash_speed)
         self.__TILEMAP: Tilemap = tilemap
@@ -486,7 +487,8 @@ class PowerUp(Collectable):
 class MovingPowerUp(PowerUp, Interpolatable):
     def __init__(self, sprite_path: str | None, transform: Transform, player: type[BasicSprite], diff: PlayerDiff, speed: float, destination: Vector2) -> None:
         super().__init__(sprite_path, transform, player, diff)
-        self.__SPEED: float = speed * self.FIXED_DT
+        config: Config = Config()
+        self.__SPEED: float = speed * config.FIXED_DT
         self.__START: Vector2 = self.pos.copy()
         self.__DESTINATION: Vector2 = destination
         self.__DIR: Vector2 = (self.__DESTINATION - self.__START).normalize()

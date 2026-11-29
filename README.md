@@ -29,6 +29,7 @@
 
 ## Модуль 6
 - [ ] Singleton для Frame и Game
+- [x] Добавить Singleton Config
 - [ ] Реализовать систему ивентов
 
 ## Модуль 7
@@ -62,20 +63,25 @@ classDiagram
 	Player --o InterpolationSystem
 	Player ..> Tilemap
 	Player ..|> Interpolatable
+	Player ..> Config
 	Tilemap --o BasicSprite
 	Collectable --|> BasicSprite
 	PowerUp --|> Collectable
 	MovingPowerUp --|> PowerUp
 	MovingPowerUp --o InterpolationSystem
 	MovingPowerUp ..|> Interpolatable
+	MovingPowerUp ..> Config
 	UI --* UIScreen
 	UIScreen --* Text
 	UIScreen --* Button
 	Text --|> BasicSprite
+	Text ..> Config
 	Button --|> BasicSprite
 	Button ..> Control
+	Button ..> Config
+	Frame ..> Config
 	BasicSprite --|> pygame.sprite.Sprite
-	BasicSprite ..> Frame
+	BasicSprite ..> Config
 	PhysicsSystem ..> BasicSprite
 	PhysicsSystem ..> Tilemap
 	class Game {
@@ -179,20 +185,21 @@ classDiagram
 		-CALLBACK
 		+update()
 	}
+	class Config {
+		<<Singleton>>
+		+FIXED_DT: float
+		+MAX_DT: float
+		+MAX_FPS: int
+		+screen_size: Vector2
+	}
 	class Frame {
-		-FIXED_DT
-		-MAX_DT
-		-MAX_FPS
-		-screen_size
 		-SCREEN
 		-CLOCK
 		-RENDER_GROUPS
 		-dt
 		-fixed_steps
 		+dt()
-		+FIXED_DT()
 		+fixed_steps()
-		+screen_size()
 		+next()
 		+render()
 		+add_sprite_group()
@@ -283,21 +290,26 @@ classDiagram
 	Player ..> JumpParams
 	Player ..> DashParams
 	Player ..|> Interpolatable
+	Player ..> Config
 	Tilemap --o BasicSprite
 	Collectable--|> BasicSprite
 	PowerUp --|> Collectable
 	MovingPowerUp --|> PowerUp
 	MovingPowerUp --o InterpolationSystem
 	MovingPowerUp ..|> Interpolatable
+	MovingPowerUp ..> Config
 	UI --* UIScreen
 	UIScreen --* Text
 	UIScreen --* Button
 	Text --|> BasicSprite
+	Text ..> Config
 	Button --|> BasicSprite
 	Button ..> Control
+	Button ..> Config
+	Frame ..> Config
 	BasicSprite --|> pygame.sprite.Sprite
 	BasicSprite --* Transform
-	BasicSprite ..> Frame
+	BasicSprite ..> Config
 	Control --* Command
 	PhysicsSystem --* JumpInfo
 	PhysicsSystem --* DashInfo
@@ -412,20 +424,22 @@ classDiagram
 		-CALLBACK: Callable[[], Control]
 		+update() Control | None
 	}
+	class Config {
+		<<Singleton>>
+		+FIXED_DT: float
+		+MAX_DT: float
+		+MAX_FPS: int
+		+screen_size: Vector2
+	}
 	class Frame {
-		-FIXED_DT: float
 		-MAX_DT: float
-		-MAX_FPS: int
-		-screen_size: tuple[int, int]
 		-SCREEN: pygame.Surface
 		-CLOCK: pygame.Clock
 		-RENDER_GROUPS: list[pygame.sprite.Group]
 		-dt: float
 		-fixed_steps: float
 		+dt() float
-		+FIXED_DT() float
 		+fixed_steps() float
-		+screen_size() Vector2
 		+next() None
 		+render() None
 		+add_sprite_group(group: pygame.sprite.Group) None

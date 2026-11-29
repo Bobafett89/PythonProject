@@ -7,17 +7,44 @@ from dataclasses import dataclass
 from abc import ABC, abstractmethod
 from os import path
 
+class Config:
+    __instance: Config = None
+
+    def __new__(cls) -> Config:
+        if (cls.__instance == None):
+            cls.__instance = super().__new__(cls)
+        return cls.__instance
+
+    def __init__(self) -> None:
+        self.__FIXED_DT: float = 1 / 50
+        self.__MAX_DT: float = 1 / 20
+        self.__MAX_FPS: int = 1000
+        self.__screen_size: Vector2 = Vector2(1920, 1080)
+
+    @property
+    def FIXED_DT(self) -> float:
+        return self.__FIXED_DT
+
+    @property
+    def MAX_DT(self) -> float:
+        return self.__MAX_DT
+
+    @property
+    def MAX_FPS(self) -> int:
+        return self.__MAX_FPS
+
+    @property
+    def screen_size(self) -> Vector2:
+        return self.__screen_size
+
 class Frame:
-    __FIXED_DT: float = 1 / 50
-    __MAX_DT: float = 1 / 20
-    __MAX_FPS: int = 1000
-    __screen_size: tuple[int, int] = (1920, 1080)
     __dt: float  = 0
     __fixed_steps: float = 0
 
     def __init__(self) -> None:
         screen_flags = pygame.FULLSCREEN | pygame.SCALED
-        self.__SCREEN: pygame.Surface = pygame.display.set_mode(Frame.__screen_size, screen_flags)
+        config: Config = Config()
+        self.__SCREEN: pygame.Surface = pygame.display.set_mode(config.screen_size, screen_flags)
         self.__CLOCK: pygame.Clock = pygame.time.Clock()
         self.__RENDER_GROUPS: list[pygame.sprite.Group] = []
 
@@ -26,21 +53,14 @@ class Frame:
         return cls.__dt
 
     @classmethod
-    def FIXED_DT(cls) -> float:
-        return cls.__FIXED_DT
-
-    @classmethod
     def fixed_steps(cls) -> int:
         return cls.__fixed_steps
 
-    @classmethod
-    def screen_size(cls) -> Vector2:
-        return Vector2(cls.__screen_size)
-
     def next(self) -> None:
+        config: Config = Config()
         Frame.__fixed_steps -= int(Frame.__fixed_steps)
-        Frame.__dt = clamp(self.__CLOCK.tick(Frame.__MAX_FPS) / 1000, 0, Frame.__MAX_DT)
-        Frame.__fixed_steps += Frame.__dt / Frame.__FIXED_DT
+        Frame.__dt = clamp(self.__CLOCK.tick(config.MAX_FPS) / 1000, 0, config.MAX_DT)
+        Frame.__fixed_steps += Frame.__dt / config.FIXED_DT
 
     def render(self) -> None:
         self.__SCREEN.fill("#333333")
@@ -85,16 +105,9 @@ class BasicSprite(pygame.sprite.Sprite):
     def botright(self) -> Vector2:
         return self.pos + self.edge_offset
 
-    @property
-    def screen_size(self) -> Vector2:
-        return Frame.screen_size()
-
-    @property
-    def FIXED_DT(self) -> float:
-        return Frame.FIXED_DT()
-
     def _set_center(self, pos: Vector2) -> None:
-        pos: Vector2 = round_vector2(vector2_mult(pos, Frame.screen_size()))
+        config: Config = Config()
+        pos: Vector2 = round_vector2(vector2_mult(pos, config.screen_size))
         self.rect = self.rect.move_to(center=pos)
 
     def _move_to(self, new_pos: Vector2) -> None:
@@ -105,7 +118,8 @@ class BasicSprite(pygame.sprite.Sprite):
         self._move_to(self.pos + offset)
 
     def __rescale(self) -> None:
-        size: Vector2 = round_vector2(vector2_mult(self.size, Frame.screen_size()))
+        config: Config = Config()
+        size: Vector2 = round_vector2(vector2_mult(self.size, config.screen_size))
         self.image = pygame.transform.scale(self.image, size)
         self.rect = self.image.get_rect()
         self._set_center(self.pos)

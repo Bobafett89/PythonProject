@@ -1,8 +1,6 @@
 import pygame
 from pygame import Vector2
-from enum import Enum, auto
 from Utils import vector2_mult, round_vector2, abs_vector2, clamp
-from typing import Any
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
 from os import path
@@ -137,43 +135,6 @@ class BasicSprite(pygame.sprite.Sprite):
 
     def fixed_update(self) -> None:
         pass
-
-class Command(Enum):
-    WAIT = auto()
-    OPEN_MENU = auto()
-    SWITCH_UI = auto()
-    OPEN_LEVEL = auto()
-    CLOSE_LEVEL = auto()
-    CLOSE_GAME = auto()
-
-class Control:
-    def __init__(self, command: Command, parameter: str | None):
-        self.command: Command = command
-        self.parameter: Any = parameter
-
-    @staticmethod
-    def wait() -> Control:
-        return Control(Command.WAIT, None)
-
-    @staticmethod
-    def open_menu() -> Control:
-        return Control(Command.OPEN_MENU, None)
-
-    @staticmethod
-    def switch_ui(screen: UIScreen) -> Control:
-        return Control(Command.SWITCH_UI, screen)
-
-    @staticmethod
-    def open_level(level_name: str) -> Control:
-        return Control(Command.OPEN_LEVEL, level_name)
-
-    @staticmethod
-    def close_level() -> Control:
-        return Control(Command.CLOSE_LEVEL, None)
-
-    @staticmethod
-    def close_game() -> Control:
-        return Control(Command.CLOSE_GAME, None)
 
 @dataclass
 class Transform:

@@ -1,6 +1,6 @@
 import pygame
 from pygame import Vector2
-from BasicObjects import BasicSprite, Transform, Control, Frame
+from BasicObjects import BasicSprite, Transform, Frame
 from Utils import in_rect, vector2_div, vector2_mult, round_vector2, Interval
 from collections.abc import Callable
 
@@ -29,13 +29,9 @@ class UI:
     def clear_ui(self) -> None:
         self.__current_screen = None
 
-    def press_buttons(self) -> Control:
-        command: Control = None
+    def press_buttons(self) -> None:
         if (self.__current_screen != None):
-            command = self.__current_screen.press_buttons()
-        if (command == None):
-            command = Control.wait()
-        return command
+            self.__current_screen.press_buttons()
 
 class UIScreen:
     def __init__(self) -> None:
@@ -50,18 +46,14 @@ class UIScreen:
         new_text: Text = Text(text, transform)
         self.__SPRITES.add(new_text)
 
-    def add_button(self, sprite_path: str, transform: Transform, callback: Callable[[], Control]) -> None:
+    def add_button(self, sprite_path: str, transform: Transform, callback: Callable[[], None]) -> None:
         new_button: Button = Button(sprite_path, transform, callback)
         self.__SPRITES.add(new_button)
         self.__BUTTONS.append(new_button)
 
-    def press_buttons(self) -> Control | None:
-        command: Control = None
+    def press_buttons(self) -> None:
         for button in self.__BUTTONS:
-            command = button.update()
-            if (command != None):
-                break
-        return command
+            button.update()
 
 class Text(BasicSprite):
     def __init__(self, text: str, transform: Transform) -> None:
@@ -90,15 +82,13 @@ class Text(BasicSprite):
         return point_size
 
 class Button(BasicSprite):
-    def __init__(self, sprite_path: str, transform: Transform, callback: Callable[[], Control]) -> None:
+    def __init__(self, sprite_path: str, transform: Transform, callback: Callable[[], None]) -> None:
         super().__init__(sprite_path, transform)
-        self.__CALLBACK: Callable[[], Control] = callback
+        self.__CALLBACK: Callable[[], None] = callback
 
-    def update(self) -> Control | None:
-        command: Control = None
+    def update(self) -> None:
         cursor_pos: Vector2 = vector2_div(Vector2(pygame.mouse.get_pos()), Frame.screen_size())
         new_keys: list[bool] = pygame.mouse.get_just_pressed()
         if (new_keys[0] and in_rect(cursor_pos, self.topleft, self.botright, Interval.CLOSED)):
-            command = self.__CALLBACK()
-        return command
+            self.__CALLBACK()
 

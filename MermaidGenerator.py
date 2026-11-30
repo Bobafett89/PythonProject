@@ -1,7 +1,5 @@
 import sys
 from StateMachine import StateMachine, Token
-from dataclasses import dataclass
-from typing import Any
 from collections.abc import Callable
 
 def add_to_scheme(first: str | None, second: str | None = "", third: str | None = "") -> Callable[[StateMachine, Token], None]:
@@ -69,7 +67,7 @@ MermaidStateMachine.add_transition("Method_with_params", "Body", "Type", add_to_
 def ignore(sm, token):
     pass
 
-def pass_token(sm: StateNachine, token: Token):
+def pass_token(sm: StateMachine, token: Token):
     mermaid: StateMachine = sm.get_var("SM")
     mermaid.enter_token(token)
 

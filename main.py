@@ -1,5 +1,6 @@
 import pygame
 from pygame import Vector2
+from EventSystem import EventType, EventBus
 from Utils import vector2_div, vector2_mult
 from BasicObjects import Control, Transform
 from Game import Game
@@ -8,20 +9,20 @@ from os import listdir
 from math import ceil
 from collections.abc import Callable
 
-def close_game() -> Control:
-    return Control.close_game()
+def close_game() -> None:
+    EventBus.publish_event(EventType.GAME_CLOSE, None)
 
-def switch_to(screen: UIScreen) -> Callable[[], Control]:
-    def change() -> Control:
-        return Control.switch_ui(screen)
+def switch_to(screen: UIScreen) -> Callable[[], None]:
+    def change() -> None:
+        EventBus.publish_event(EventType.UI_SWITCH, screen)
     return change
 
-def open_main_menu() -> Control:
-    return Control.open_menu()
+def open_main_menu() -> None:
+    EventBus.publish_event(EventType.MAIN_MENU_OPEN, None)
 
-def load_level(level_path: str) -> Callable[[], Control]:
-    def start_level() -> Control:
-        return Control.open_level(level_path)
+def load_level(level_path: str) -> Callable[[], None]:
+    def start_level() -> None:
+        EventBus.publish_event(EventType.LEVEL_OPEN, level_path)
     return start_level
 
 def level_selection() -> UIScreen:
@@ -65,8 +66,8 @@ def level_selection() -> UIScreen:
                 pages[page].add_button("", Transform(button_size, back_pos), switch_to(pages[page-1]))
     return pages[0]
 
-def open_level_selection() -> Control:
-    return Control.switch_ui(level_selection())
+def open_level_selection() -> None:
+    EventBus.publish_event(EventType.UI_SWITCH, level_selection())
 
 pygame.init()
 GAME: Game = Game()

@@ -1,7 +1,5 @@
-import sys
-from enum import Enum, auto
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 class StateMachine:
     def __init__(self, start_name: str):
@@ -16,9 +14,9 @@ class StateMachine:
 
     def add_transition(self, from_state: str, to_state: str, token_type: str, effect: Callable[[StateMachine, Token], None]) -> None:
         state_names = self.__states.keys()
-        if (from_state not in self.__states.keys()):
+        if (from_state not in state_names):
             raise RuntimeError(f"State {from_state} doesn't exist")
-        if (to_state not in self.__states.keys()):
+        if (to_state not in state_names):
             raise RuntimeError(f"State {to_state} doesn't exist")
         self.__states[from_state].add_transition(self.__states[to_state], token_type, effect)
 
@@ -37,7 +35,7 @@ class StateMachine:
 
 class State:
     def __init__(self) -> None:
-       self.__transitions: dict[Transitions] = dict()
+       self.__transitions: dict[str, Transition] = dict()
 
     def add_transition(self, to_state: State, token_type: str, effect: Callable[[StateMachine, Token], None]):
         self.__transitions[token_type] = Transition(to_state, effect)

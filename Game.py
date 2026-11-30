@@ -1,5 +1,5 @@
 from pygame import Vector2
-from EventSystem import EventBus
+from EventSystem import EventType, Event, EventBus
 from BasicObjects import Control, Command, Frame
 from LevelObjects import Level, LevelState
 from UI import UI, UIScreen
@@ -7,6 +7,7 @@ from os import path
 from json import loads, decoder
 from collections.abc import Callable
 from typing import Any, TextIO
+from enum import Enum, auto
 
 class Game:
     def __init__(self) -> None:
@@ -51,8 +52,16 @@ class Game:
         self.__control = Control.wait()
 
     def update(self) -> None:
-        button_command: Control = self.__UI.press_buttons()
-        self.set_command(button_command)
+        self.__UI.press_buttons()
+        button_events: list[Event] = EventBus.get_events([EventType.UI_SWITCH, EventType.LEVEL_OPEN, EventType.GAME_CLOSE])
+        for event in button_events:
+            match (event.type):
+                case EventType.UI_SWITCH:
+                    self.set_command(Control.switch_ui(event.parameter))
+                case EventType.LEVEL_OPEN:
+                    self.set_command(Control.open_level(event.parameter))
+                case EventType.GAME_CLOSE:
+                    self.set_command(Control.close_game())
         if (self.__level != None):
             self.__level.logic(int(Frame.fixed_steps()))
             if (self.__level.state == LevelState.FINISHED):
@@ -101,4 +110,41 @@ class Game:
 
     def __close_game(self) -> None:
         self.__active = False
+
+class Command(Enum):
+    WAIT = auto()
+    OPEN_MENU = auto()
+    SWITCH_UI = auto()
+    OPEN_LEVEL = auto()
+    CLOSE_LEVEL = auto()
+    CLOSE_GAME = auto()
+
+class Control:
+    def __init__(self, command: Command, parameter: str | None):
+        self.command: Command = command
+        self.parameter: Any = parameter
+
+    @staticmethod
+    def wait() -> Control:
+        return Control(Command.WAIT, None)
+
+    @staticmethod
+    def open_menu() -> Control:
+        return Control(Command.OPEN_MENU, None)
+
+    @staticmethod
+    def switch_ui(screen: UIScreen) -> Control:
+        return Control(Command.SWITCH_UI, screen)
+
+    @staticmethod
+    def open_level(level_name: str) -> Control:
+        return Control(Command.OPEN_LEVEL, level_name)
+
+    @staticmethod
+    def close_level() -> Control:
+        return Control(Command.CLOSE_LEVEL, None)
+
+    @staticmethod
+    def close_game() -> Control:
+        return Control(Command.CLOSE_GAME, None)
 

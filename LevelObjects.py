@@ -275,12 +275,12 @@ class Level:
                 for i in range(fixed_steps):
                     for object in self.__OBJECTS:
                         object.fixed_update()
+                    if (self.__PLAYER.dead):
+                        self.__set_state(LevelState.RESETTING)
+                    elif (len(EventBus.get_events([EventType.FINISHED])) > 0):
+                        self.__set_state(LevelState.FINISHED)
                 self.__collect_items()
                 self.__interpolate_sprite_poses()
-                if (len(EventBus.get_events(EventType.DIED)) > 0):
-                        self.__set_state(LevelState.RESETTING)
-                if (len(EventBus.get_events(EventType.FINISHED)) > 0):
-                    self.__set_state(LevelState.FINISHED)
             case LevelState.RESETTING:
                 self.__reset_level()
 
@@ -315,7 +315,7 @@ class Level:
         self.__SPRITES.add(power_up)
 
     def __collect_items(self) -> None:
-        collected_events: list[Event] = EventBus.get_events(EventType.POWERED_UP)
+        collected_events: list[Event] = EventBus.get_events([EventType.POWERED_UP])
         for event in collected_events:
             power_up: PowerUp = event.parameter
             self.__PLAYER.apply_diff(power_up.DIFF)
@@ -335,6 +335,10 @@ class Player(BasicSprite, Interpolatable):
         self.__TILEMAP: Tilemap = tilemap
         self.__INTERPOLATOR: InterpolationSystem = InterpolationSystem(self.pos)
         self.__dead: bool = False
+
+    @property
+    def dead(self) -> bool:
+        return self.__dead
 
     def interpolate_sprite_pos(self) -> None:
         self._set_center(self.__INTERPOLATOR.interpolate_pos(self.pos))
@@ -371,9 +375,8 @@ class Player(BasicSprite, Interpolatable):
 
     def death_check(self) -> None:
         hazard_contacts: list[BasicSprite] = self.__TILEMAP.collides("hazard", self, False)
-        if (len(hazard_contacts) > 0 and not self.__dead):
+        if (len(hazard_contacts) > 0):
             self.__dead = True
-            EventBus.publish_event(Event(EventType.DIED, None))
 
     def apply_diff(self, diff: PlayerDiff) -> None:
         self.__PHYSICS.apply_diff(diff)
@@ -450,14 +453,14 @@ class Tilemap:
 class Collectable(BasicSprite):
     def __init__(self, sprite_path: str | None, transform: Transform, player: type[BasicSprite], collect_event: EventType) -> None:
         super().__init__(sprite_path, transform)
-        self.__collect_event: Event = Event(collect_event, self)
+        self.__collect_event: EventType = collect_event
         self.__is_collected: bool = False
         self.__PLAYER: type[BasicSprite] = player
 
     def _collect(self) -> None:
         if (self.overlap(self.__PLAYER)):
             self.__is_collected = True
-            EventBus.publish_event(self.__collect_event)
+            EventBus.publish_event(self.__collect_event, self)
 
     def fixed_update(self) -> None:
         self._collect()

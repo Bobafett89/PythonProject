@@ -1,4 +1,5 @@
 from pygame import Vector2
+from EventSystem import EventBus
 from BasicObjects import Control, Command, Frame
 from LevelObjects import Level, LevelState
 from UI import UI, UIScreen
@@ -60,6 +61,7 @@ class Game:
     def next_frame(self) -> None:
         self.__FRAME.render()
         self.__FRAME.next()
+        EventBus.next()
 
     def __start_level_from_file(self, level_name: str) -> None:
         level_name: str = path.join("Levels", level_name)

@@ -1,12 +1,13 @@
 import pygame
 from pygame import Vector2
-from BasicObjects import BasicSprite, PlayerDiff, JumpParams, DashParams, Transform, InterpolationSystem, Interpolatable, JumpInfo, DashInfo, Frame
-
+from BasicObjects import BasicSprite, Transform, InterpolationSystem, Interpolatable, Frame
+from EventSystem import EventType, Event, EventBus
 from Utils import in_rect, direction, trunc_vector2, vector2_div, vector2_mult, abs_vector2, Interval
 from math import ceil
 from collections.abc import Callable
 from typing import Any
 from enum import Enum, auto
+from dataclasses import dataclass
 
 class LevelState(Enum):
     BUILDING = auto(),
@@ -22,9 +23,7 @@ class Level:
         self.__GENERATOR: Callable[[Level], None] = generator
         self.__TILEMAP: Tilemap = Tilemap(tilemap_size, self.__SPRITES)
         self.__OBJECTS: list[type[BasicSprite]] = []
-        self.__POWER_UPS: list[type[PowerUp]] = []
         self.__INTERPOLATED: list[Interpolatable] = []
-        self.__FINISHES: list[type[Collectable]] = []
         self.__PLAYER: Player = None
         self.__state: LevelState = LevelState.BUILDING
         self.__build_level()
@@ -239,9 +238,7 @@ class Level:
         self.__SPRITES.empty()
         self.__TILEMAP = Tilemap(self.__TILEMAP.SIZE, self.__SPRITES)
         self.__OBJECTS.clear()
-        self.__POWER_UPS.clear()
         self.__INTERPOLATED.clear()
-        self.__FINISHES.clear()
         self.__PLAYER = None
         self.__build_level()
 
@@ -278,13 +275,12 @@ class Level:
                 for i in range(fixed_steps):
                     for object in self.__OBJECTS:
                         object.fixed_update()
-                    if (self.__PLAYER.dead):
-                        self.__set_state(LevelState.RESETTING)
-                    for finish in self.__FINISHES:
-                        if (finish.is_collected):
-                            self.__set_state(LevelState.FINISHED)
                 self.__collect_items()
                 self.__interpolate_sprite_poses()
+                if (len(EventBus.get_events(EventType.DIED)) > 0):
+                        self.__set_state(LevelState.RESETTING)
+                if (len(EventBus.get_events(EventType.FINISHED)) > 0):
+                    self.__set_state(LevelState.FINISHED)
             case LevelState.RESETTING:
                 self.__reset_level()
 
@@ -303,31 +299,28 @@ class Level:
         self.__SPRITES.add(self.__PLAYER)
 
     def add_finish(self, sprite_path: str, transform: Transform) -> None:
-        finish: Collectable = Collectable(sprite_path, transform, self.__PLAYER)
+        finish: Collectable = Collectable(sprite_path, transform, self.__PLAYER, EventType.FINISHED)
         self.__OBJECTS.append(finish)
-        self.__FINISHES.append(finish)
         self.__SPRITES.add(finish)
 
     def add_static_item(self, sprite_path: str, transform: Transform, diff: PlayerDiff) -> None:
         power_up: PowerUp = PowerUp(sprite_path, transform, self.__PLAYER, diff)
         self.__OBJECTS.append(power_up)
-        self.__POWER_UPS.append(power_up)
         self.__SPRITES.add(power_up)
 
     def add_moving_item(self, sprite_path: str, transform: Transform, diff: PlayerDiff, speed: float, destination: Vector2) -> None:
         power_up: MovingPowerUp = MovingPowerUp(sprite_path, transform, self.__PLAYER, diff, speed, destination)
         self.__OBJECTS.append(power_up)
-        self.__POWER_UPS.append(power_up)
         self.__INTERPOLATED.append(power_up)
         self.__SPRITES.add(power_up)
 
     def __collect_items(self) -> None:
-        for object in self.__POWER_UPS:
-            if (object.is_collected):
-                self.__PLAYER.apply_diff(object.DIFF)
-                self.__OBJECTS.remove(object)
-                self.__POWER_UPS.remove(object)
-                self.__SPRITES.remove(object)
+        collected_events: list[Event] = EventBus.get_events(EventType.POWERED_UP)
+        for event in collected_events:
+            power_up: PowerUp = event.parameter
+            self.__PLAYER.apply_diff(power_up.DIFF)
+            self.__OBJECTS.remove(power_up)
+            self.__SPRITES.remove(power_up)
 
 class Player(BasicSprite, Interpolatable):
     def __init__(self, sprite_path: str, transform: Transform, jump: JumpParams, dash: DashParams, tilemap: Tilemap) -> None:
@@ -342,10 +335,6 @@ class Player(BasicSprite, Interpolatable):
         self.__TILEMAP: Tilemap = tilemap
         self.__INTERPOLATOR: InterpolationSystem = InterpolationSystem(self.pos)
         self.__dead: bool = False
-
-    @property
-    def dead(self) -> bool:
-        return self.__dead
 
     def interpolate_sprite_pos(self) -> None:
         self._set_center(self.__INTERPOLATOR.interpolate_pos(self.pos))
@@ -382,8 +371,9 @@ class Player(BasicSprite, Interpolatable):
 
     def death_check(self) -> None:
         hazard_contacts: list[BasicSprite] = self.__TILEMAP.collides("hazard", self, False)
-        if (len(hazard_contacts) > 0):
+        if (len(hazard_contacts) > 0 and not self.__dead):
             self.__dead = True
+            EventBus.publish_event(Event(EventType.DIED, None))
 
     def apply_diff(self, diff: PlayerDiff) -> None:
         self.__PHYSICS.apply_diff(diff)
@@ -458,25 +448,23 @@ class Tilemap:
         return collisions
 
 class Collectable(BasicSprite):
-    def __init__(self, sprite_path: str | None, transform: Transform, player: type[BasicSprite]) -> None:
+    def __init__(self, sprite_path: str | None, transform: Transform, player: type[BasicSprite], collect_event: EventType) -> None:
         super().__init__(sprite_path, transform)
+        self.__collect_event: Event = Event(collect_event, self)
         self.__is_collected: bool = False
         self.__PLAYER: type[BasicSprite] = player
-
-    @property
-    def is_collected(self) -> None:
-        return self.__is_collected
 
     def _collect(self) -> None:
         if (self.overlap(self.__PLAYER)):
             self.__is_collected = True
+            EventBus.publish_event(self.__collect_event)
 
     def fixed_update(self) -> None:
         self._collect()
 
 class PowerUp(Collectable):
     def __init__(self, sprite_path: str | None, transform: Transform, player: type[BasicSprite], diff: PlayerDiff) -> None:
-        super().__init__(sprite_path, transform, player)
+        super().__init__(sprite_path, transform, player, EventType.POWERED_UP)
         self.__DIFF: PlayerDiff = diff
 
     @property
@@ -512,6 +500,40 @@ class MovingPowerUp(PowerUp, Interpolatable):
         self.__INTERPOLATOR.update_last_pos(self.pos)
         self._move_by(offset)
         super().fixed_update()
+
+@dataclass
+class JumpInfo:
+    on_ground: bool = False
+    force: int = 0
+    air_jumps: int = 0
+    def_air_jumps: int = 0
+
+@dataclass
+class DashInfo:
+    is_active: bool = False
+    speed: float = 0
+    distance: float = 0
+    left: float = 0
+    count: int = 0
+    def_count: int = 0
+
+@dataclass
+class PlayerDiff:
+    air_jumps: int
+    def_air_jumps: int
+    dashes: int
+    def_dashes: int
+
+@dataclass
+class JumpParams:
+    dist: float
+    height: float
+    time: float
+
+@dataclass
+class DashParams:
+    dist: float
+    time: float
 
 class PhysicsSystem:
     def __init__(self, speed: float, jump_force: float, gravity: float, dash_dist: float, dash_speed: float) -> None:

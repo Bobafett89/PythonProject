@@ -19,6 +19,7 @@ class Frame:
     __SCREEN: pygame.Surface = None
     __CLOCK: pygame.Clock = None
     __RENDER_GROUPS: list[pygame.sprite.Group] = []
+
     def __init__(self) -> None:
         screen_flags = pygame.FULLSCREEN | pygame.SCALED
         Frame.__SCREEN = pygame.display.set_mode(Config.screen_size, screen_flags)
@@ -178,40 +179,6 @@ class Control:
 class Transform:
     size: Vector2
     pos: Vector2
-
-@dataclass
-class JumpInfo:
-    on_ground: bool = False
-    force: int = 0
-    air_jumps: int = 0
-    def_air_jumps: int = 0
-
-@dataclass
-class DashInfo:
-    is_active: bool = False
-    speed: float = 0
-    distance: float = 0
-    left: float = 0
-    count: int = 0
-    def_count: int = 0
-
-@dataclass
-class PlayerDiff:
-    air_jumps: int
-    def_air_jumps: int
-    dashes: int
-    def_dashes: int
-
-@dataclass
-class JumpParams:
-    dist: float
-    height: float
-    time: float
-
-@dataclass
-class DashParams:
-    dist: float
-    time: float
 
 class InterpolationSystem:
     def __init__(self, pos: Vector2) -> None:

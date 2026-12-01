@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 
 class EventType(Enum):
+    """Enum describing possible events"""
     POWERED_UP = auto()
     FINISHED = auto()
     UI_SWITCH = auto()
@@ -12,21 +13,26 @@ class EventType(Enum):
 
 @dataclass
 class Event:
+    """Event struct containing type of the event and arbitrary information."""
     type: EventType
     parameter: Any = None
 
 class EventBus:
+    """Class which is used to pass events around."""
     __EVENTS: list[Event] = []
 
     @classmethod
     def publish_event(cls, event_type: EventType, parameter: Any) -> None:
+        """Publish an event of certain type and with arbitrary information"""
         cls.__EVENTS.append(Event(event_type, parameter))
 
     @classmethod
     def get_events(cls, types: list[EventType]) -> list[Event]:
+        """Get list of events of certain types."""
         return list(filter(lambda event: event.type in types, cls.__EVENTS))
 
     @classmethod
     def next(cls) -> None:
+        """Clear published events."""
         cls.__EVENTS.clear()
 

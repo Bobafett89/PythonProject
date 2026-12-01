@@ -2,18 +2,27 @@ from pygame import Vector2
 from enum import Enum, auto
 
 class Interval(Enum):
+    """Enum desctibing Interval types"""
     CLOSED = auto()
     LEFTOPEN = auto()
     RIGHTOPEN = auto()
     OPEN = auto()
 
 def clamp(value: float, min_val: float, max_val: float):
+    """
+    Clamps the value between minimal and maximal values.
+    Throws RuntimeError if max_val is less than min_val.
+    """
+    if (max_val < min_val):
+        raise RuntimeError("Maximum value can't be less than minimum value")
     return min(max_val, max(min_val, value))
 
 def direction(statement: bool) -> int:
+    """Returns 1 if the statement is true and -1 if it's false"""
     return 2 * statement - 1
 
 def in_interval(value: float, min: float, max: float, interval: Interval) -> bool:
+    """Checks if the value is in interval of a certain type"""
     result: bool = None
     match (interval):
         case Interval.CLOSED:
@@ -27,22 +36,36 @@ def in_interval(value: float, min: float, max: float, interval: Interval) -> boo
     return result
 
 def in_rect(value: Vector2, topleft: Vector2, botright: Vector2, interval: Interval) -> bool:
+    """
+    Checks if the point is inside the rect.
+    Interval types define if rect borders are included in rect.
+    """
     result_x: bool = in_interval(value.x, topleft.x, botright.x, interval)
     result_y: bool = in_interval(value.y, topleft.y, botright.y, interval)
     return result_x and result_y
 
 def vector2_div(dividend_vector: Vector2, divisor_vector: Vector2) -> Vector2:
+    """
+    Divides vectors elementwise.
+    Throws RuntimeError if one of the elements of divisor_vector equals 0.
+    """
+    if (divisor_vector.x == 0 or divisor_vector.y == 0):
+        raise RuntimeError("Divisor vector can't have elements equal to 0")
     return Vector2(dividend_vector.x / divisor_vector.x, dividend_vector.y / divisor_vector.y)
 
 def vector2_mult(first_vector: Vector2, second_vector: Vector2) -> Vector2:
+    """Multiplise vectors elementwise"""
     return Vector2(first_vector.x * second_vector.x, first_vector.y * second_vector.y)
 
 def trunc_vector2(vector: Vector2) -> Vector2:
+    """Truncates elements of the vector"""
     return Vector2(int(vector.x), int(vector.y))
 
 def abs_vector2(vector: Vector2) -> Vector2:
+    """Returns a vector with absolute values as elements"""
     return Vector2(abs(vector.x), abs(vector.y))
 
 def round_vector2(vector: Vector2, digits: int = 0) -> Vector2:
+    """Rounds the vector elementwise"""
     return Vector2(round(vector.x, digits), round(vector.y, digits))
 

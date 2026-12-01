@@ -1,39 +1,11 @@
 import pygame
 from pygame import Vector2
-from BasicObjects import BasicSprite, Transform, Frame
 from Utils import in_rect, vector2_div, vector2_mult, round_vector2, Interval
+from BasicObjects import BasicSprite, Transform, Frame
 from collections.abc import Callable
 
-class UI:
-    def __init__(self) -> None:
-        self.__start_menu: UIScreen = None
-        self.__current_screen: UIScreen = None
-
-    @property
-    def SPRITES(self) -> pygame.sprite.Group | None:
-        if (self.__current_screen != None):
-            return self.__current_screen.SPRITES
-        else:
-            return None
-
-    def set_start_menu(self, start_menu: UIScreen) -> None:
-        self.__start_menu = start_menu
-
-    def open_start_menu(self) -> None:
-        self.switch_ui(self.__start_menu)
-
-    def switch_ui(self, screen: UIScreen) -> None:
-        self.clear_ui()
-        self.__current_screen = screen
-
-    def clear_ui(self) -> None:
-        self.__current_screen = None
-
-    def press_buttons(self) -> None:
-        if (self.__current_screen != None):
-            self.__current_screen.press_buttons()
-
 class UIScreen:
+    """Object which aggregates UI elements."""
     def __init__(self) -> None:
         self.__SPRITES: pygame.sprite.Group = pygame.sprite.Group()
         self.__BUTTONS: list[Button] = []
@@ -43,19 +15,23 @@ class UIScreen:
         return self.__SPRITES
 
     def add_text(self, text: str, transform: Transform) -> None:
+        """Adds text sprite to the screen."""
         new_text: Text = Text(text, transform)
         self.__SPRITES.add(new_text)
 
     def add_button(self, sprite_path: str, transform: Transform, callback: Callable[[], None]) -> None:
+        """Adds button sprite to the screen."""
         new_button: Button = Button(sprite_path, transform, callback)
         self.__SPRITES.add(new_button)
         self.__BUTTONS.append(new_button)
 
     def press_buttons(self) -> None:
+        """Calls update on each button."""
         for button in self.__BUTTONS:
             button.update()
 
 class Text(BasicSprite):
+    """Sprite which uses text instead of image."""
     def __init__(self, text: str, transform: Transform) -> None:
         super().__init__(None, transform)
         font: pygame.font.Font = pygame.font.Font(size = self.__get_max_point_size(text, transform.size))
@@ -66,6 +42,7 @@ class Text(BasicSprite):
         self._set_image(img)
 
     def __get_max_point_size(self, text: str, max_size: Vector2) -> int:
+        """Calculates max font size which will fit text inside sprite."""
         pixel_size: Vector2 = round_vector2(vector2_mult(max_size, Frame.screen_size()))
         point_size: int = 1
         fit: bool = True
@@ -82,6 +59,10 @@ class Text(BasicSprite):
         return point_size
 
 class Button(BasicSprite):
+    """
+    Object which represents a button.
+    Calls specified function on a press.
+    """
     def __init__(self, sprite_path: str, transform: Transform, callback: Callable[[], None]) -> None:
         super().__init__(sprite_path, transform)
         self.__CALLBACK: Callable[[], None] = callback

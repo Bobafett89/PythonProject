@@ -1,13 +1,13 @@
 import pygame
 from pygame import Vector2
-from BasicObjects import BasicSprite, Transform, InterpolationSystem, Interpolatable, Frame
-from EventSystem import EventType, Event, EventBus
 from Utils import in_rect, direction, trunc_vector2, vector2_div, vector2_mult, abs_vector2, Interval
+from EventSystem import EventType, Event, EventBus
+from BasicObjects import BasicSprite, Transform, InterpolationSystem, Interpolatable, Frame
 from math import ceil
-from collections.abc import Callable
-from typing import Any
 from enum import Enum, auto
 from dataclasses import dataclass
+from collections.abc import Callable
+from typing import Any
 
 class LevelState(Enum):
     BUILDING = auto(),

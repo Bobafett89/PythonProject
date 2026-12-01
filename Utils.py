@@ -8,14 +8,14 @@ class Interval(Enum):
     RIGHTOPEN = auto()
     OPEN = auto()
 
-def clamp(value: float, min: float, max: float):
+def clamp(value: float, min_val: float, max_val: float):
     """
     Clamps the value between minimal and maximal values.
     Throws RuntimeError if max is less than min.
     """
-    if (max < min):
+    if (max_val < min_val):
         raise RuntimeError("Maximum value can't be less than minimum value.")
-    return min(max, max(min, value))
+    return min(max_val, max(min_val, value))
 
 def direction(statement: bool) -> int:
     """Returns 1 if the statement is true and -1 if it's false"""

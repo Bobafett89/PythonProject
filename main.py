@@ -1,94 +1,152 @@
 import pygame
 from pygame import Vector2
-from EventSystem import EventType, EventBus
-from Utils import vector2_div, vector2_mult
-from BasicObjects import Control, Transform
-from Game import Game
-from UI import UIScreen
-from os import listdir
-from math import ceil
+from EventSystem import EventType, Event, EventBus
+from BasicObjects import Frame
+from UIObjects import UIScreen
+from LevelObjects import Level, LevelState
+from StartingMenu import get_start_menu
+from os import path
+from json import loads, decoder
+from enum import Enum, auto
+from typing import Any, TextIO
 from collections.abc import Callable
 
-def close_game() -> None:
-    EventBus.publish_event(EventType.GAME_CLOSE, None)
+class Action(Enum):
+    WAIT = auto()
+    SWITCH_UI = auto()
+    OPEN_LEVEL = auto()
+    CLOSE_LEVEL = auto()
+    CLOSE_GAME = auto()
 
-def switch_to(screen: UIScreen) -> Callable[[], None]:
-    def change() -> None:
-        EventBus.publish_event(EventType.UI_SWITCH, screen)
-    return change
+class Command:
+    def __init__(self, command: Action, parameter: str | None):
+        self.action: Action = command
+        self.parameter: Any = parameter
 
-def open_main_menu() -> None:
-    EventBus.publish_event(EventType.MAIN_MENU_OPEN, None)
+    @property
+    def value(self):
+        return self.action.value
 
-def load_level(level_path: str) -> Callable[[], None]:
-    def start_level() -> None:
-        EventBus.publish_event(EventType.LEVEL_OPEN, level_path)
-    return start_level
+    @staticmethod
+    def wait() -> Command:
+        return Command(Action.WAIT, None)
 
-def level_selection() -> UIScreen:
-    files: list[str] = listdir("Levels")
-    files = list(filter(lambda file: file.endswith(".json"), files))
-    grid: Vector2 = Vector2(5, 3)
-    levels_per_page: int = int(grid.x * (grid.y - 1))
-    pages_count: int = max(1, ceil(len(files) / levels_per_page))
-    button_size: Vector2 = Vector2(0.1, 0.1 / 9 * 16)
-    gaps: Vector2 = grid + Vector2(1, 1)
-    buttons_area: Vector2 = vector2_mult(button_size, grid)
-    gap: Vector2 = vector2_div(Vector2(1, 1) - buttons_area, gaps)
-    grid_offset: Vector2 = button_size + gap
-    text_size: Vector2 = Vector2(button_size.x, 0) + gap / 2
-    pages: list[UIScreen] = []
-    def calc_pos(grid_pos: Vector2) -> Vector2:
-        return vector2_mult(grid_pos, grid_offset) + gap + button_size / 2
+    @staticmethod
+    def open_menu() -> Command:
+        return Command(Action.OPEN_MENU, None)
 
-    for page in range(pages_count):
-        pages.append(UIScreen())
-        for level_number in range(min(levels_per_page, len(files) - page * levels_per_page)):
-            level: int = level_number + page * levels_per_page
-            grid_pos: Vector2 = Vector2(level_number % grid.x, level_number // grid.x)
-            open_pos: Vector2 = calc_pos(grid_pos)
-            pages[page].add_button("", Transform(button_size, open_pos), load_level(files[level]))
+    @staticmethod
+    def switch_ui(screen: UIScreen) -> Command:
+        return Command(Action.SWITCH_UI, screen)
 
-            level_name: str = files[level].replace(".json", "")
-            text_pos: Vector2 = open_pos + Vector2(0, button_size.y / 2 + gap.y / 4)
-            pages[page].add_text(level_name, Transform(text_size, text_pos))
-        return_pos: Vector2 = Vector2(0.5, calc_pos(Vector2(0, grid.y - 1)).y)
-        pages[page].add_button("", Transform(button_size, return_pos), open_main_menu)
-    if (pages_count > 1):
-        for page in range(len(pages)):
-            if (page < len(pages) - 1):
-                grid_pos: Vector2 = grid - Vector2(1, 1)
-                next_pos: Vector2 = calc_pos(grid_pos)
-                pages[page].add_button("", Transform(button_size, next_pos), switch_to(pages[page+1]))
-            if (page > 0):
-                grid_pos: Vector2 = Vector2(0, grid.y - 1)
-                back_pos: Vector2 = calc_pos(grid_pos)
-                pages[page].add_button("", Transform(button_size, back_pos), switch_to(pages[page-1]))
-    return pages[0]
+    @staticmethod
+    def open_level(level_name: str) -> Command:
+        return Command(Action.OPEN_LEVEL, level_name)
 
-def open_level_selection() -> None:
-    EventBus.publish_event(EventType.UI_SWITCH, level_selection())
+    @staticmethod
+    def close_level() -> Command:
+        return Command(Action.CLOSE_LEVEL, None)
+
+    @staticmethod
+    def close_game() -> Command:
+        return Command(Action.CLOSE_GAME, None)
+
+def parse_level_file(level_name: str) -> Level:
+    level_name: str = path.join("Levels", level_name)
+    try:
+        level_file: TextIO = open(level_name)
+    except FileNotFoundError:
+        raise RuntimeError("File doesn't exist")
+    else:
+        json_str: str = level_file.read()
+        level_file.close()
+        try:
+            level_structure: dict[str, Any] = loads(json_str)
+        except decoder.JSONDecodeError:
+            raise RuntimeError("Json has wrong formating")
+        else:
+            try:
+                generator: Callable[[Level], None] = Level.parse_level(level_structure)
+            except RuntimeError:
+                raise RuntimeError("Json has wrong structure")
+            else:
+                return Level(generator, Vector2(level_structure["tilemap_size"]))
+
+def set_command(old_command: Command, new_command: Command) -> None:
+    if (new_command.value > old_command.value):
+        old_command.action = new_command.action
+        old_command.parameter = new_command.parameter
+
+def handle_button_events(old_command: Command) -> None:
+    button_events: list[Event] = EventBus.get_events([EventType.UI_SWITCH, EventType.LEVEL_OPEN,
+                                                      EventType.GAME_CLOSE, EventType.MAIN_MENU_OPEN])
+    for event in button_events:
+        match (event.type):
+            case EventType.UI_SWITCH:
+                set_command(old_command, Command.switch_ui(event.parameter))
+            case EventType.LEVEL_OPEN:
+                set_command(old_command, Command.open_level(event.parameter))
+            case EventType.GAME_CLOSE:
+                set_command(old_command, Command.close_game())
+            case EventType.MAIN_MENU_OPEN:
+                set_command(old_command, Command.open_menu())
 
 pygame.init()
-GAME: Game = Game()
-menu = UIScreen()
-menu.add_button("CharBlock.png", Transform(Vector2(0.5, 0.2), Vector2(0.5, 0.3)), open_level_selection)
-menu.add_button("HazardBlock.png", Transform(Vector2(0.5, 0.2), Vector2(0.5, 0.7)), close_game)
-GAME.start(menu)
 
-while GAME.active:
+Frame = Frame()
+active: bool = True
+start_ui: UIScreen = get_start_menu()
+current_ui: UIScreen | None = start_ui
+active_level: Level | None = None
+next_command: Command = Command.wait()
+Frame.add_sprite_group(current_ui.SPRITES)
+
+while active:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
-            GAME.set_command(Control.close_game())
+            set_command(next_command, Command.close_game())
         if event.type == pygame.KEYDOWN:
             keys = pygame.key.get_pressed()
             if (keys[pygame.K_ESCAPE]):
-                GAME.set_command(Control.close_level())
+                set_command(next_command, Command.close_level())
             if (keys[pygame.K_END]):
-                GAME.set_command(Control.close_game())
+                set_command(next_command, Command.close_game())
 
-    GAME.update()
-    GAME.execute_command()
-    GAME.next_frame()
+    if (current_ui != None):
+        current_ui.press_buttons()
+        handle_button_events(next_command)
+
+    if (active_level != None):
+        active_level.logic(int(Frame.fixed_steps()))
+        if (active_level.state == LevelState.FINISHED):
+            set_command(next_command, Command.close_level())
+
+    match next_command.action:
+        case Action.WAIT:
+            pass
+        case Action.SWITCH_UI:
+            Frame.remove_sprite_group(current_ui.SPRITES)
+            current_ui = next_command.parameter
+            Frame.add_sprite_group(current_ui.SPRITES)
+        case Action.OPEN_LEVEL:
+            try:
+                level = parse_level_file(next_command.parameter)
+            except RuntimeError:
+                pass
+            else:
+                Frame.clear_sprite_group()
+                active_level = level
+                Frame.add_sprite_group(active_level.SPRITES)
+        case Action.CLOSE_LEVEL:
+            Frame.clear_sprite_group()
+            active_level = None
+            current_ui = start_ui
+            Frame.add_sprite_group(current_ui.SPRITES)
+        case Action.CLOSE_GAME:
+            active = False
+    next_command = Command.wait()
+    EventBus.clear()
+    Frame.render()
+    Frame.next()
 
 pygame.quit()

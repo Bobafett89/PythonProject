@@ -1,6 +1,6 @@
-from typing import Any
-from dataclasses import dataclass
 from enum import Enum, auto
+from dataclasses import dataclass
+from typing import Any
 
 class EventType(Enum):
     """Enum describing possible events"""
@@ -32,7 +32,7 @@ class EventBus:
         return list(filter(lambda event: event.type in types, cls.__EVENTS))
 
     @classmethod
-    def next(cls) -> None:
+    def clear(cls) -> None:
         """Clear published events."""
         cls.__EVENTS.clear()
 

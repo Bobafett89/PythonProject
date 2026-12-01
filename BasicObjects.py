@@ -1,9 +1,9 @@
 import pygame
 from pygame import Vector2
 from Utils import vector2_mult, round_vector2, abs_vector2, clamp
+from os import path
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
-from os import path
 
 class Config:
     """Class containing settings' values"""

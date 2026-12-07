@@ -1,6 +1,7 @@
 import pygame
 from pygame import Vector2
-from Utils import in_rect, direction, trunc_vector2, vector2_div, vector2_mult, abs_vector2, Interval
+from StructValidator import DictNode, ListNode, VectorNode, StringNode, NumberNode
+from Utils import in_rect, direction, trunc_vector2, vector2_div, vector2_mult, abs_vector2, Interval, check_vector, point_to_vector
 from EventSystem import EventType, Event, EventBus
 from BasicObjects import BasicSprite, Transform, InterpolationSystem, Interpolatable, Frame
 from math import ceil
@@ -18,10 +19,10 @@ class LevelState(Enum):
 class Level:
     __DEF_TILEMAP_LAYERS: list[str] = ["ground", "hazard"]
 
-    def __init__(self, generator: Callable[[Level], None], tilemap_size: Vector2) -> None:
+    def __init__(self, level_params: LevelParams) -> None:
         self.__SPRITES: pygame.sprite.Group = pygame.sprite.Group()
-        self.__GENERATOR: Callable[[Level], None] = generator
-        self.__TILEMAP: Tilemap = Tilemap(tilemap_size, self.__SPRITES)
+        self.__LEVEL_PARAMS: LevelParams = level_params
+        self.__TILEMAP: Tilemap = Tilemap(self.__LEVEL_PARAMS.tilemap.size, self.__SPRITES)
         self.__OBJECTS: list[type[BasicSprite]] = []
         self.__INTERPOLATED: list[Interpolatable] = []
         self.__PLAYER: Player = None
@@ -37,201 +38,64 @@ class Level:
         return self.__state
 
     @classmethod
-    def parse_level(cls, level_struct: dict[str, Any]) -> Callable[[Level], None]:
-        def has_keys(keys: list[str] | str, where: dict[str, Any], type: type | tuple[type, ...]) -> bool:
-            has: bool = None
-            if (isinstance(keys, str)):
-                has = keys in where and isinstance(where[keys], type)
-            else:
-                has = True
-                for key in keys:
-                    if (not (key in where and isinstance(where[key], type))):
-                        has = False
-                        break
-            return has
+    def parse_level(cls, level_struct: dict[str, Any]) -> LevelParams | None:
+        def build_tileset(struct: dict[str, Any]) -> TileSetParams:
+            poses: list[Vector2] = []
+            rects: list[tuple[Vector2, Vector2]] = []
+            p_struct: list[Any] = struct["poses"]
+            for pos in p_struct:
+                if (isinstance(pos[0], list)):
+                    rects.append((point_to_vector(pos[0]), point_to_vector(pos[1])))
+                else:
+                    poses.append(point_to_vector(pos))
+            return TileSetParams(struct["spr"], poses, rects)
 
-        def has_sprite(where: dict[str, Any]):
-            return has_keys("spr", where, str)
+        p_struct: dict[str, Any] = level_struct["player"]
+        j_struct: dict[str, Any] = p_struct["jump"]
+        d_struct: dict[str, Any] = p_struct["dash"]
+        jump: JumpParams = JumpParams(j_struct["air"], j_struct["def_air"], j_struct["dist"], j_struct["height"], j_struct["time"])
+        dash: DashParams = DashParams(d_struct["temp"], d_struct["def"], d_struct["dist"], d_struct["time"])
+        player: PlayerParams = PlayerParams(p_struct["spr"], point_to_vector(p_struct["size"]), point_to_vector(p_struct["pos"]), jump, dash)
 
-        def validate_list(arr: list[Any], size: int, type: type | tuple[type, ...]) -> bool:
-            valid: bool = False
-            if (len(arr) == size or size == 0):
-                valid = True
-                for element in arr:
-                    if (not isinstance(element, type)):
-                        valid = False
-                        break
-            return valid
+        tm_struct: dict[str, Any] = level_struct["tilemap"]
+        g_struct: list[dict[str, Any]] = tm_struct["ground"]
+        h_struct: list[dict[str, Any]] = tm_struct["hazard"]
+        ground: list[TileSetParams] = list(map(lambda obj: build_tileset(obj), g_struct))
+        hazard: list[TileSetParams] = list(map(lambda obj: build_tileset(obj), h_struct))
+        tilemap: TilemapParams = TilemapParams(point_to_vector(tm_struct["size"]), ground, hazard)
 
-        def validate_point(pos: list[Any], is_int: bool = False) -> bool:
-            pos_type: type | tuple[type, ...] = None
-            if (is_int):
-                pos_type = int
-            else:
-                pos_type = (int, float)
-            return validate_list(pos, 2, pos_type)
+        f_structs: list[dict[str, Any]] = level_struct["finishes"]
+        finishes: list[FinishParams] = []
+        for f_struct in f_structs:
+            poses: list[Vector2] = []
+            for pos in f_struct["poses"]:
+                poses.append(point_to_vector(pos[0]))
+            finishes.append(FinishParams(f_struct["spr"], point_to_vector(f_struct["size"]), poses))
 
-        def validate_poses(poses: list[Any], is_int: bool = False, include_lines: bool = False) -> bool:
-            valid: bool = validate_list(poses, 0, list)
-            if (valid):
-                for pos in poses:
-                    valid_point: bool = validate_point(pos, is_int)
-                    valid_line: bool = include_lines and validate_list(pos, 2, list) and validate_point(pos[0], is_int) and validate_point(pos[1], is_int)
-                    if (not (valid_point or valid_line)):
-                        valid = False
-                        break
-            return valid
+        pu_structs: list[dict[str, Any]] = level_struct["pow_ups"]
+        power_ups: list[PowerUpParams] = []
+        for pu_struct in pu_structs:
+            poses: list[Vector2] = []
+            for pos in pu_struct["poses"]:
+                poses.append(point_to_vector(pos[0]))
+            di_struct: dict[str, int] = pu_struct["diff"]
+            diff: PlayerDiff = PlayerDiff(di_struct["air"], di_struct["def_air"], di_struct["dash"], di_struct["def_dash"])
+            power_ups.append(PowerUpParams(pu_struct["spr"], point_to_vector(pu_struct["size"]), poses, diff))
 
-        def has_valid_pos(where: dict[str, Any]) -> bool:
-            return has_keys("pos", where, list) and validate_point(where["pos"])
+        mpu_structs: list[dict[str, Any]] = level_struct["mov_pow_ups"]
+        moving_power_ups: list[MovingPowerUpParams] = []
+        for mpu_struct in mpu_structs:
+            poses: list[Vector2] = []
+            for pos in mpu_struct["poses"]:
+                poses.append(point_to_vector(pos))
+            dests: list[Vector2] = []
+            for dest in mpu_struct["dest"]:
+                dests.append(point_to_vector(dest))
+            di_struct: dict[str, int] = mpu_struct["diff"]
+            diff: PlayerDiff = PlayerDiff(di_struct["air"], di_struct["def_air"], di_struct["dash"], di_struct["def_dash"])
+            moving_power_ups.append(PowerUpParams(mpu_struct["spr"], point_to_vector(mpu_struct["size"]), poses, diff, mpu_struct["time"], dests))
 
-        def has_valid_poses(where: dict[str, Any]) -> bool:
-            return has_keys("pos", where, list) and validate_poses(where["pos"])
-
-        def has_valid_size(where: dict[str, Any]) -> bool:
-            return has_keys("size", where, list) and validate_point(where["size"])
-
-        def validate_tilemap(tilemap: list[Any]) -> bool:
-            valid_tilemap: bool = True
-            for tile in tilemap:
-                valid_sprite: bool = has_sprite(tile)
-                valid_pos: bool = has_keys("pos", tile, list) and validate_poses(tile["pos"], True, True)
-                valid_tilemap = valid_sprite and valid_pos
-                if (not valid_tilemap):
-                    break
-            return valid_tilemap
-
-        def generator(level: Level) -> None:
-            def point_to_vector(point: list[float | int]) -> Vector2:
-                return Vector2(point[0], point[1])
-
-            def build_tilemap(tilemap: list[dict[str, Any]], add_tile: Callable[[str, Vector2], None]) -> None:
-                for tile in tilemap:
-                    for pos in tile["pos"]:
-                        if (isinstance(pos[0], list)):
-                            first_pos: Vector2 = point_to_vector(pos[0])
-                            second_pos: Vector2 = point_to_vector(pos[1])
-                            leftop: Vector2 = Vector2(min(first_pos.x, second_pos.x), min(first_pos.y, second_pos.y))
-                            botright: Vector2 = Vector2(max(first_pos.x, second_pos.x), max(first_pos.y, second_pos.y))
-                            size: Vector2 = botright - leftop + Vector2(1, 1)
-                            for i in range(int(size.x)):
-                                for j in range(int(size.y)):
-                                    offset = Vector2(i, j)
-                                    add_tile(tile["spr"], leftop + offset)
-                        else:
-                            tile_pos: Vector2 = point_to_vector(pos)
-                            add_tile(tile["spr"], tile_pos)
-
-            level_size: Vector2 = point_to_vector(level_struct["level_size"])
-            def to_screen_vector(level_vector: Vector2) -> Vector2:
-                return vector2_div(level_vector, level_size)
-
-            player: dict[str, Any] = level_struct["player"]
-            jump: dict[str, Any] = player["jump"]
-            dash: dict[str, Any] = player["dash"]
-            ground: dict[str, Any] = level_struct["tiles"]["grnd"]
-            hazard: dict[str, Any] = level_struct["tiles"]["hzrd"]
-            finishes: dict[str, Any] = level_struct["finishes"]
-            static_items: dict[str, Any] = level_struct["items"]["stc"]
-            moving_items: dict[str, Any] = level_struct["items"]["mov"]
-
-            player_pos: Vector2 = to_screen_vector(point_to_vector(player["pos"]))
-            player_size: Vector2 = to_screen_vector(point_to_vector(player["size"]))
-            jump: JumpParams = JumpParams(jump["dist"] / level_size.x, jump["height"] / level_size.y, jump["time"])
-            dash: DashParams = DashParams(dash["dist"] / level_size.x, dash["time"])
-            level.add_player(player["spr"], Transform(player_size, player_pos), jump, dash)
-
-            for finish in finishes:
-                for pos in finish["pos"]:
-                    finish_pos: Vector2 = to_screen_vector(point_to_vector(pos))
-                    finish_size: Vector2 = to_screen_vector(point_to_vector(finish["size"]))
-                    level.add_finish(finish["spr"], Transform(finish_size, finish_pos))
-
-            build_tilemap(ground, level.add_ground_tile)
-
-            build_tilemap(hazard, level.add_hazard_tile)
-
-            for item in static_items:
-                for pos in item["pos"]:
-                    item_size: Vector2 = to_screen_vector(point_to_vector(item["size"]))
-                    item_pos: Vector2 = to_screen_vector(point_to_vector(pos))
-                    item_diff: PlayerDiff = PlayerDiff(item["diff"][0], item["diff"][1], item["diff"][2], item["diff"][3])
-                    level.add_static_item(item["spr"], Transform(item_size, item_pos), item_diff)
-
-            for item in moving_items:
-                for i in range(len(item["pos"])):
-                    item_size: Vector2 = to_screen_vector(point_to_vector(item["size"]))
-                    item_pos: Vector2 = to_screen_vector(point_to_vector(item["pos"][i]))
-                    item_dest: Vector2 = to_screen_vector(point_to_vector(item["dest"][i]))
-                    item_speed: float = (item_dest - item_pos).length() / item["time"]
-                    item_diff: PlayerDiff = PlayerDiff(item["diff"][0], item["diff"][1], item["diff"][2], item["diff"][3])
-                    level.add_moving_item(item["spr"], Transform(item_size, item_pos), item_diff, item_speed, item_dest)
-
-        valid_level_size: bool = has_keys("level_size", level_struct, list) and validate_point(level_struct["level_size"], True)
-
-        valid_tiles: bool = has_keys("tilemap_size", level_struct, list) and validate_point(level_struct["tilemap_size"], True)
-
-        valid_player: bool = has_keys("player", level_struct, dict)
-        if (valid_player):
-            player: dict[str, Any] = level_struct["player"]
-            valid_sprite: bool = has_sprite(player)
-            valid_size: bool = has_valid_size(player)
-            valid_pos: bool = has_valid_pos(player)
-            valid_jump: bool = has_keys("jump", player, dict) and has_keys(["height", "dist", "time", "temp", "def"], player["jump"], (int, float))
-            valid_dash: bool = has_keys("dash", player, dict) and has_keys(["dist", "time", "temp", "def"], player["dash"], (int, float))
-            valid_player: bool = valid_sprite and valid_size and valid_pos and valid_jump and valid_dash
-
-        tiles: dict[str, Any] = dict()
-        if (has_keys("tiles", level_struct, dict)):
-            tiles = level_struct["tiles"]
-        valid_ground: bool = has_keys("grnd", tiles, list) and validate_list(tiles["grnd"], 0, dict) and validate_tilemap(tiles["grnd"])
-        valid_hazard: bool = has_keys("hzrd", tiles, list) and validate_list(tiles["hzrd"], 0, dict) and validate_tilemap(tiles["hzrd"])
-
-        valid_finishes: bool = has_keys("finishes", level_struct, list) and validate_list(level_struct["finishes"], 0, dict)
-        valid_finishes: bool = valid_finishes and len(level_struct["finishes"]) > 0
-        if (valid_finishes):
-            for finish in level_struct["finishes"]:
-                valid_spr: bool = has_sprite(finish)
-                valid_size: bool = has_valid_size(finish)
-                valid_pos: bool = has_valid_poses(finish)
-                valid_finishes: bool = valid_spr and valid_size and valid_pos
-                if (not valid_finishes):
-                    break
-
-        items: dict[str, Any] = dict()
-        if (has_keys("items", level_struct, dict)):
-            items = level_struct["items"]
-
-        valid_static_items: bool = has_keys("stc", items, list) and validate_list(items["stc"], 0, dict)
-        if (valid_static_items):
-            for item in items["stc"]:
-                valid_sprite: bool = has_sprite(item)
-                valid_size: bool = has_valid_size(item)
-                valid_diff: bool = has_keys("diff", item, list) and validate_list(item["diff"], 4, int)
-                valid_pos: bool = has_valid_poses(item)
-                valid_static_items: bool = valid_sprite and valid_size and valid_diff and valid_pos
-                if (not valid_static_items):
-                    break
-
-        valid_moving_items: bool = has_keys("mov", items, list) and validate_list(items["mov"], 0, dict)
-        if (valid_moving_items):
-            for item in items["mov"]:
-                valid_sprite: bool = has_sprite(item)
-                valid_size: bool = has_valid_size(item)
-                valid_diff: bool = has_keys("diff", item, list) and validate_list(item["diff"], 4, int)
-                valid_time: bool = has_keys("time", item, (int, float))
-                valid_pos: bool = has_valid_poses(item)
-                valid_dest: bool = valid_pos and has_keys("dest", item, list) and len(item["dest"]) == len(item["pos"]) and validate_poses(item["dest"])
-                valid_moving_items: bool = valid_sprite and valid_diff and valid_pos and valid_time and valid_dest
-                if (not valid_moving_items):
-                    break
-
-        valid_tilemaps: bool = valid_tiles and valid_ground and valid_hazard
-        valid_items: bool = valid_static_items and valid_moving_items
-        if (not (valid_level_size and valid_player and valid_tilemaps and valid_finishes and valid_items)):
-            raise RuntimeError("Not valid structure of a level")
-
-        return generator
+        return LevelParams(point_to_vector(level_struct["size"]), player, tilemap, finishes, power_ups, moving_power_ups)
 
     def __reset_level(self) -> None:
         self.__set_state(LevelState.BUILDING)
@@ -520,23 +384,372 @@ class DashInfo:
     count: int = 0
     def_count: int = 0
 
-@dataclass
+@dataclass(frozen=True)
+class LevelParams:
+    size: Vector2
+    player: PlayerParams
+    tilemap: TilemapParams
+    finishes: list[FinishParams]
+    power_ups: list[PowerUpParams]
+    moving_power_ups: list[MovingPowerUpParams]
+
+    def __post_init__(self) -> None:
+        if (not check_vector(self.size, False, True)):
+            raise ValueError("Wrong size parameters.")
+        if (self.player.pos.x > self.size.x or self.player.pos.y > self.size.y):
+            raise ValueError("Player's postion can't be outside level.")
+        if (self.player.size.x > self.size.x or self.player.size.y > self.size.y):
+            raise ValueError("Player's size can't be more than level's.")
+        for set in [self.finishes, self.moving_power_ups, self.power_ups]:
+            for params in set:
+                if (params.size.x > self.size.x or params.size.y > self.size.y):
+                    raise ValueError("Object's size can't be more than level's.")
+                for pos in params.poses:
+                    if (pos.x > self.size.x or pos.y > self.size.y):
+                        raise ValueError("Object's position can't be outside level.")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> PlayerParams | None:
+        result: LevelParams | None = None
+        d_node: DictNode = DictNode()
+        d_node["size"] = NumberNode(True)
+        d_node["player"] = DictNode()
+        d_node["tilemap"] = DictNode()
+        d_node["finishes"] = ListNode(DictNode())
+        d_node["pow_ups"] = ListNode(DictNode())
+        d_node["mov_pow_ups"] = ListNode(DictNode())
+        if (d_node.validate(struct)):
+            try:
+                player: PlayerParams | None = PlayerParams.parse_dict(struct["player"])
+                tilemap: TilemapParams | None = TilemapParams.parse_dict(struct["tilemap"])
+                finishes: list[FinishParams] | None = []
+                power_ups: list[PowerUpParams] | None = []
+                moving_power_ups: list[MovingPowerUpParams] | None = []
+                for finish in struct["finishes"]:
+                    f_params: FinishParams | None = FinishParams.parse_dict(finish)
+                    if (f_params != None):
+                        finishes.append(f_params)
+                    else:
+                        finishes = None
+                        break
+                for power_up in struct["pow_ups"]:
+                    pu_params: PowerUpParams | None = PowerUpParams.parse_dict(power_up)
+                    if (pu_params != None):
+                        power_ups.append(pu_params)
+                    else:
+                        power_ups = None
+                        break
+                for moving_power_up in struct["mov_pow_ups"]:
+                    mpu_params: MovingPowerUpParams | None = MovingPowerUpParams.parse_dict(moving_power_up)
+                    if (mpu_params != None):
+                        moving_power_ups.append(mpu_params)
+                    else:
+                        moving_power_ups = None
+                        break
+                if (player != None and tilemap != None and finishes != None and power_ups != None and moving_power_ups != None):
+                    size: Vector2 = point_to_vector(struct["size"])
+                    result = LevelParams(size, player, tilemap, finishes, power_ups, moving_power_ups)
+            except ValueError:
+                pass
+        return result
+
+@dataclass(frozen=True)
+class MovingPowerUpParams:
+    sprite: str | None
+    size: Vector2
+    poses: list[Vector2]
+    diff: PlayerDiff
+    time: float
+    destinations: list[Vector2]
+
+    def __post_init__(self) -> None:
+        if (not check_vector(self.size, False, True)):
+            raise ValueError("Wrong size parameters.")
+        for pos in self.poses:
+            if (not check_vector(pos, True, True)):
+                raise ValueError("Wrong pos parameters.")
+        for pos in self.destinations:
+            if (not check_vector(pos, True, True)):
+                raise ValueError("Wrong pos parameters.")
+        if (len(self.poses) != len(self.destinations)):
+            raise ValueError("Start positions and destination positions must be the same length")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> PlayerParams | None:
+        result: MovingPowerUpParams | None = None
+        d_node: DictNode = DictNode()
+        d_node["spr"] = StringNode()
+        d_node["size"] = VectorNode(True)
+        d_node["poses"] = ListNode(VectorNode(True))
+        d_node["diff"] = DictNode()
+        d_node["time"] = NumberNode(True)
+        d_node["dest"] = ListNode(VectorNode(True))
+        if (d_node.validate(struct)):
+            try:
+                diff: PlayerDiff | None = PlayerDiff.parse_dict(d_node["diff"])
+                if (diff != None):
+                    size: Vector2 = point_to_vector(struct["size"])
+                    poses: list[Vector2] = []
+                    destinations: list[Vector2] = []
+                    for pos in struct["poses"]:
+                        poses.append(point_to_vector(pos))
+                    for dest in struct["dest"]:
+                        destinations.append(point_to_vector(dest))
+                    result = MovingPowerUpParams(struct["spr"], size, poses, diff, struct["time"], destinations)
+            except ValueError:
+                pass
+        return result
+
+@dataclass(frozen=True)
+class PowerUpParams:
+    sprite: str | None
+    size: Vector2
+    poses: list[Vector2]
+    diff: PlayerDiff
+
+    def __post_init__(self) -> None:
+        if (not check_vector(self.size, False, True)):
+            raise ValueError("Wrong size parameters.")
+        for pos in self.poses:
+            if (not check_vector(pos, True, True)):
+                raise ValueError("Wrong pos parameters.")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> PlayerParams | None:
+        result: PowerUpParams | None = None
+        d_node: DictNode = DictNode()
+        d_node["spr"] = StringNode()
+        d_node["size"] = VectorNode(True)
+        d_node["poses"] = ListNode(VectorNode(True))
+        d_node["diff"] = DictNode()
+        if (d_node.validate(struct)):
+            try:
+                diff: PlayerDiff | None = PlayerDiff.parse_dict(d_node["diff"])
+                if (diff != None):
+                    size: Vector2 = point_to_vector(struct["size"])
+                    poses: list[Vector2] = []
+                    for pos in struct["poses"]:
+                        poses.append(point_to_vector(pos))
+                    result = PowerUpParams(struct["spr"], size, poses, diff)
+            except ValueError:
+                pass
+        return result
+
+@dataclass(frozen=True)
 class PlayerDiff:
     air_jumps: int
     def_air_jumps: int
     dashes: int
     def_dashes: int
 
-@dataclass
+    def __post_init__(self) -> None:
+        if (self.air_jumps < 0 or self.def_air_jump < 0 or self.dashes < 0 or self.def_dashes < 0):
+            raise ValueError("Wrong PlayerDiff parameters.")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> PlayerParams | None:
+        result: PlayerDiff | None = None
+        d_node: DictNode = DictNode()
+        d_node["air"] = NumberNode(False)
+        d_node["def_air"] = NumberNode(False)
+        d_node["dash"] = NumberNode(False)
+        d_node["def_dash"] = NumberNode(False)
+        if (d_node.validate(struct)):
+            try:
+                result = PlayerDiff(struct["air"], struct["def_air"], struct["dash"], struct["def_dash"])
+            except ValueError:
+                pass
+        return result    
+
+@dataclass(frozen=True)
+class FinishParams:
+    sprite: str | None
+    size: Vector2
+    poses: list[Vector2]
+
+    def __post_init__(self) -> None:
+        if (not check_vector(self.size, False, True)):
+            raise ValueError("Wrong size parameters.")
+        for pos in self.poses:
+            if (not check_vector(pos, True, True)):
+                raise ValueError("Wrong pos parameters.")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> PlayerParams | None:
+        result: FinishParams | None = None
+        d_node: DictNode = DictNode()
+        d_node["spr"] = StringNode()
+        d_node["size"] = VectorNode(True)
+        d_node["poses"] = ListNode(VectorNode(True))
+        if (d_node.validate(struct)):
+            try:
+                size: Vector2 = point_to_vector(struct["size"])
+                poses: list[Vector2] = []
+                for pos in struct["poses"]:
+                    poses.append(point_to_vector(pos))
+                result = FinishParams(struct["spr"], size, poses)
+            except ValueError:
+                pass
+        return result    
+
+@dataclass(frozen=True)
+class TilemapParams:
+    size: Vector2
+    ground: list[TileSetParams]
+    hazard: list[TileSetParams]
+    
+    def __post_init__(self) -> None:
+        if (not check_vector(self.size, False, False)):
+            raise ValueError("Wrong size params.")
+        for layer in [self.ground, self.hazard]:
+            for tileset in layer:
+                for pos in tileset.poses:
+                    if (pos.x >= self.size.x or pos.y >= self.size.y):
+                        raise ValueError("Tiles positions can't be outside of tilemap")
+                for rect in tileset.rects:
+                    for pos in rect:
+                        if (pos.x >= self.size.x or pos.y >= self.size.y):
+                            raise ValueError("Tiles positions can't be outside of tilemap")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> PlayerParams | None:
+        result: DashParams | None = None
+        d_node: DictNode = DictNode()
+        d_node["size"] = VectorNode(False)
+        d_node["ground"] = ListNode(DictNode())
+        d_node["hazard"] = ListNode(DictNode())
+        if (d_node.validate(struct)):
+            try:
+                # ground: TileSetParams | None = TileSetParams.parse_dict(struct["ground"])
+                # hazard: TileSetParams | None = TileSetParams.parse_dict(struct["hazard"])
+                # if (ground != None and hazard != None):
+                #     size: Vector2 = point_to_vector(struct["size"])
+                #     result = TilemapParams(size, ground, hazard)
+            except ValueError:
+                pass
+        return result
+
+@dataclass(frozen=True)
+class TileSetParams:
+    sprite: str | None
+    poses: list[Vector2]
+    rects: list[tuple[Vector2, Vector2]]
+
+    def __post_init__(self) -> None:
+        for pos in self.poses:
+            if (not check_vector(pos, True, False)):
+                raise ValueError("Wrong pos parameters.")
+        for rect in self.rects:
+            for pos in rect:
+                if (not check_vector(pos, True, False)):
+                    raise ValueError("Wrong pos parameters.")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> PlayerParams | None:
+        result: TileSetParams | None = None
+        d_node: DictNode = DictNode()
+        d_node["spr"] = StringNode()
+        d_node["poses"] = ListNode(VectorNode(False))
+        d_node["rects"] = ListNode(ListNode(VectorNode(False), 2))
+        if (d_node.validate(struct)):
+            try:
+                poses: list[Vector2] = []
+                rects: list[tuple[Vector2, Vector2]] = []
+                for pos in struct["poses"]:
+                    poses.append(point_to_vector(pos))
+                for rect in struct["rects"]:
+                    rects.append((point_to_vector(rect[0]), point_to_vector(rect[1])))
+                result = TileSetParams(struct["spr"], poses, rects)
+            except ValueError:
+                pass
+        return result
+
+@dataclass(frozen=True)
+class PlayerParams:
+    sprite_path: str | None
+    pos: Vector2
+    size: Vector2
+    jump: JumpParams
+    dash: DashParams
+
+    def __post_init__(self) -> None:
+        if (not check_vector(self.pos, True, True) or not check_vector(self.size, True, False)):
+            raise ValueError("Wrong player parameters")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> PlayerParams | None:
+        result: PlayerParams | None = None
+        d_node: DictNode = DictNode()
+        d_node["spr"] = StringNode()
+        d_node["pos"] = VectorNode(True)
+        d_node["size"] = VectorNode(True)
+        d_node["jump"] = DictNode()
+        d_node["dash"] = DictNode()
+        if (d_node.validate(struct)):
+            try:
+                jump: JumpParams | None = JumpParams.parse_dict(struct["jump"])
+                dash: DashParams | None = DashParams.parse_dict(struct["dash"])
+                if (jump != None and dash != None):
+                    pos: Vector2 = point_to_vector(struct["pos"])
+                    size: Vector2 = point_to_vector(struct["size"])
+                    result = PlayerParams(struct["spr"], pos, size, jump, dash)
+            except ValueError:
+                pass
+        return result
+
+@dataclass(frozen=True)
 class JumpParams:
+    air: int
+    def_air: int
     dist: float
     height: float
     time: float
 
-@dataclass
+    def __post_init__(self) -> None:
+        if (self.air < 0 or self.def_air < 0 or self.dist <=0 or self.height <= 0 or self.time <= 0):
+            raise ValueError("Jump parameters are wrong.")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> JumpParams | None:
+        result: JumpParams | None = None
+        d_node: DictNode = DictNode()
+        d_node["air"] = NumberNode(False)
+        d_node["def_air"] = NumberNode(False)
+        d_node["height"] = NumberNode(True)
+        d_node["dist"] = NumberNode(True)
+        d_node["time"] = NumberNode(True)
+        if (d_node.validate(struct)):
+            try:
+                result = JumpParams(struct["temp"], struct["def"], struct["dist"], struct["height"], struct["time"])
+            except ValueError:
+                pass
+        return result
+
+@dataclass(frozen=True)
 class DashParams:
+    temp: int
+    default: int
     dist: float
     time: float
+
+    def __post_init__(self) -> None:
+        if (self.temp < 0 or self.default < 0 or self.dist <= 0 or self.time <= 0):
+            raise ValueError("Dash parameters are wrong.")
+
+    @staticmethod
+    def parse_dict(struct: dict[str, Any]) -> DashParams | None:
+        result: DashParams | None = None
+        d_node: DictNode = DictNode()
+        d_node["temp"] = NumberNode(False)
+        d_node["def"] = NumberNode(False)
+        d_node["dist"] = NumberNode(True)
+        d_node["time"] = NumberNode(True)
+        if (d_node.validate(struct)):
+            try:
+                result = DashParams(struct["temp"], struct["def"], struct["dist"], struct["time"])
+            except ValueError:
+                pass
+        return result
 
 class PhysicsSystem:
     def __init__(self, speed: float, jump_force: float, gravity: float, dash_dist: float, dash_speed: float) -> None:

@@ -1,13 +1,12 @@
 {
-    "level_size": [16, 9],
-    "tilemap_size": [32, 18],
+    "size": [16, 9],
     "player": {
         "spr": "Char.png",
         "size": [0.4, 0.8],
         "pos": [3.5, 6.5],
         "jump": {
-            "temp": 0,
-            "def": 0,
+            "air": 0,
+            "def_air": 0,
             "height": 2.15,
             "dist": 6.25,
             "time": 0.5
@@ -19,17 +18,17 @@
             "time": 0.33
         }
     },
-    "tiles": {
-        "grnd": [{"spr": "Block.png", "pos": [[[0, 8], [5, 8]],
+    "tilemap": {
+        "size": [32, 18],
+        "ground": [{"spr": "Block.png", "poses": [[2, 6], [7, 8], [15, 17]],
+                                        "rects": [[[0, 8], [5, 8]],
                                                 [[0, 5], [0, 7]],
                                                 [[0, 4], [5, 4]],
-                                                [2, 6], [7, 8], [15, 17], [[12, 0], [11, 5]]]}
+                                                [[12, 0], [11, 5]]]
         ],
-        "hzrd": [{"spr": "HazardBlock.png", "pos": [[15, 7]]}]
+        "hazard": [{"spr": "HazardBlock.png", "poses": [[15, 7]], "rects": []}]
     },
-    "finishes": [{"spr": "", "size": [1, 1], "pos": [[15.5, 8.5]]}, {"spr": "", "size": [0.5, 0.5], "pos": [[15.5, 0.5]]}],
-    "items": {
-        "stc": [{"spr": "CharBlock.png", "size": [0.5, 0.5], "pos": [[1.5, 1.5]], "diff": [0, 1, 0, 1]}],
-        "mov": [{"spr": "CharBlock.png", "size": [0.5, 0.5], "pos": [[1.75, 3.25]], "diff": [1, 0, 1, 0], "time": 5, "dest": [[6.75, 3.25]]}]
-    }
+    "finishes": [{"spr": "", "size": [1, 1], "poses": [[15.5, 8.5]]}, {"spr": "", "size": [0.5, 0.5], "poses": [[15.5, 0.5]]}],
+    "pow_ups": [{"spr": "CharBlock.png", "size": [0.5, 0.5], "poses": [[1.5, 1.5]], "diff": {"air": 0, "def_air": 1, "dash": 0, "def_dash": 1}}],
+    "mov_pow_ups": [{"spr": "CharBlock.png", "size": [0.5, 0.5], "poses": [[1.75, 3.25]], "diff": {"air": 1, "def_air": 0, "dash": 1, "def_dash": 0}, "time": 5, "dest": [[6.75, 3.25]]}]
 }

@@ -75,3 +75,14 @@ def round_vector2(vector: Vector2, digits: int = 0) -> Vector2:
     """Rounds the vector elementwise."""
     return Vector2(round(vector.x, digits), round(vector.y, digits))
 
+def check_vector(vector: Vector2, can_be_zero: bool, is_float: bool) -> bool:
+    not_negative: bool = vector.x >= 0 and vector.y >= 0
+    is_zero: bool = vector.x == 0 or vector.y == 0
+    is_int: bool = (vector.x - int(vector.x)) == 0 and (vector.y - int(vector.y)) == 0
+    return not_negative and (can_be_zero or not is_zero) and (is_float or is_int)
+
+def point_to_vector(point: tuple[float, float] | list[float]) -> Vector2:
+    if (len(point) < 2):
+        raise ValueError("Size of point must be at least 2.")
+    return Vector2(point[0], point[1])
+

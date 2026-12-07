@@ -3,7 +3,7 @@ from pygame import Vector2
 from EventSystem import EventType, Event, EventBus
 from BasicObjects import Frame
 from UIObjects import UIScreen
-from LevelObjects import Level, LevelState
+from LevelObjects import Level, LevelState, LevelParams
 from StartingMenu import get_start_menu
 from os import path
 from json import loads, decoder
@@ -61,16 +61,14 @@ def parse_level_file(level_name: str) -> Level:
         json_str: str = level_file.read()
         level_file.close()
         try:
-            level_structure: dict[str, Any] = loads(json_str)
+            level_struct: dict[str, Any] = loads(json_str)
         except decoder.JSONDecodeError:
             raise RuntimeError("Json has wrong formating")
         else:
-            try:
-                generator: Callable[[Level], None] = Level.parse_level(level_structure)
-            except RuntimeError:
-                raise RuntimeError("Json has wrong structure")
-            else:
-                return Level(generator, Vector2(level_structure["tilemap_size"]))
+            level: LevelParams = LevelParams.parse_dict(level_struct)
+            if (level == None):
+                raise RuntimeError("Json has wrong structure.")
+            return Level(level)
 
 def set_command(old_command: Command, new_command: Command) -> None:
     if (new_command.value > old_command.value):
@@ -129,11 +127,11 @@ while active:
             current_ui = next_command.parameter
             Frame.add_sprite_group(current_ui.SPRITES)
         case Action.OPEN_LEVEL:
-            try:
+            # try:
                 level = parse_level_file(next_command.parameter)
-            except RuntimeError:
-                pass
-            else:
+            # except RuntimeError:
+            #     pass
+            # else:
                 Frame.clear_sprite_group()
                 active_level = level
                 Frame.add_sprite_group(active_level.SPRITES)

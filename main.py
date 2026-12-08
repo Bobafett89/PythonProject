@@ -9,7 +9,6 @@ from os import path
 from json import loads, decoder
 from enum import Enum, auto
 from typing import Any, TextIO
-from collections.abc import Callable
 
 class Action(Enum):
     WAIT = auto()
@@ -127,11 +126,11 @@ while active:
             current_ui = next_command.parameter
             Frame.add_sprite_group(current_ui.SPRITES)
         case Action.OPEN_LEVEL:
-            # try:
+            try:
                 level = parse_level_file(next_command.parameter)
-            # except RuntimeError:
-            #     pass
-            # else:
+            except RuntimeError:
+                pass
+            else:
                 Frame.clear_sprite_group()
                 active_level = level
                 Frame.add_sprite_group(active_level.SPRITES)

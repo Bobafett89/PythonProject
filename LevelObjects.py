@@ -8,7 +8,6 @@ from math import ceil
 from enum import Enum, auto
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from collections.abc import Callable
 from typing import Any
 
 class LevelState(Enum):
@@ -48,26 +47,49 @@ class Level:
         self.__build_level()
 
     def __build_level(self) -> None:
+        def to_screen(level_vector: Vector2) -> Vector2:
+            return vector2_div(level_vector, self.__PARAMS.size)
+
         for layer_name in Level.__DEF_TILEMAP_LAYERS:
             self.__TILEMAP.add_layer(layer_name)
-        self.add_player(self.__PARAMS.player)
+
+        level_size: Vector2 = self.__PARAMS.size
+        player: PlayerParams = self.__PARAMS.player
+        dash: DashParams = player.dash
+        jump: JumpParams = player.jump
+        scaled_transform: Transform = Transform(to_screen(player.size), to_screen(player.pos))
+        scaled_jump: JumpParams = JumpParams(jump.air, jump.def_air, jump.dist / level_size.x, jump.height / level_size.y, jump.time)
+        scaled_dash: DashParams = DashParams(dash.temp, dash.default, dash.dist / level_size.x, dash.time)
+        self.__add_player(player.sprite_path, scaled_transform, scaled_jump, scaled_dash)
+
         layers: list[tuple[str, list[TileSetParams]]] = [("ground", self.__PARAMS.tilemap.ground), ("hazard", self.__PARAMS.tilemap.hazard)]
         for layer in layers:
             for tileset in layer[1]:
                 for pos in tileset.poses:
-                    self.add_tile(tileset.sprite_path, layer[0], pos)
+                    self.__add_tile(tileset.sprite_path, layer[0], pos)
                 for rect in tileset.rects:
                     topleft: Vector2 = Vector2(min(rect[0].x, rect[1].x), min(rect[0].y, rect[1].y))
                     botright: Vector2 = Vector2(max(rect[0].x, rect[1].x), max(rect[0].y, rect[1].y))
                     for x in range(int(topleft.x), int(botright.x + 1)):
                         for y in range(int(topleft.y), int(botright.y + 1)):
-                            self.add_tile(tileset.sprite_path, layer[0], Vector2(x, y))
+                            self.__add_tile(tileset.sprite_path, layer[0], Vector2(x, y))
+
         for finish in self.__PARAMS.finishes:
-            self.add_finishes(finish)
+            for pos in finish.poses:
+                scaled_transform: Transform = Transform(to_screen(finish.size), to_screen(pos))
+                self.__add_finish(finish.sprite_path, scaled_transform)
+
         for power_up in self.__PARAMS.power_ups:
-            self.add_power_ups(power_up)
+            for pos in power_up.poses:
+                scaled_transform: Transform = Transform(to_screen(power_up.size), to_screen(pos))
+                self.__add_power_up(power_up.sprite_path, scaled_transform, power_up.diff)
+
         for power_up in self.__PARAMS.moving_power_ups:
-            self.add_moving_power_ups(power_up)
+            for i in range(len(power_up.poses)):
+                scaled_transform: Transform = Transform(to_screen(power_up.size), to_screen(power_up.poses[i]))
+                scaled_dest: Vector2 = to_screen(power_up.destinations[i])
+                self.__add_moving_power_up(power_up.sprite_path, scaled_transform, power_up.diff, power_up.time, scaled_dest)
+
         self.__set_state(LevelState.RUNNING)
 
     def __set_state(self, new_state: LevelState) -> None:
@@ -106,35 +128,30 @@ class Level:
             case LevelState.RESETTING:
                 self.__reset_level()
 
-    def add_tile(self, sprite_path: str, layer_name: str, tile_pos: Vector2) -> None:
+    def __add_tile(self, sprite_path: str, layer_name: str, tile_pos: Vector2) -> None:
         self.__TILEMAP.add_tile(sprite_path, layer_name, tile_pos)
 
-    def add_player(self, player_p: PlayerParams) -> None:
-        if (self.__PLAYER != None):
-            raise RuntimeError("More than one player can't be spawned")
-        self.__PLAYER = Player(player_p.sprite_path, Transform(player_p.size, player_p.pos), player_p.jump, player_p.dash, self.__TILEMAP)
-        self.__OBJECTS.append(self.__PLAYER)
+    def __add_sprite(self, sprite: type[BasicSprite]) -> None:
+        self.__OBJECTS.append(sprite)
+        self.__SPRITES.add(sprite)
+
+    def __add_player(self, sprite_path: str, transform: Transform, jump: JumpParams, dash: DashParams) -> None:
+        self.__PLAYER = Player(sprite_path, transform, jump, dash, self.__TILEMAP)
+        self.__add_sprite(self.__PLAYER)
         self.__INTERPOLATED.append(self.__PLAYER)
-        self.__SPRITES.add(self.__PLAYER)
 
-    def add_finishes(self, finish_p: FinishParams) -> None:
-        for pos in finish_p.poses:
-            finish: Collectable = Collectable(finish_p.sprite_path, Transform(finish_p.size, pos), self.__PLAYER, EventType.FINISHED)
-            self.__OBJECTS.append(finish)
-            self.__SPRITES.add(finish)
+    def __add_finish(self, sprite_path: str, transform: Transform) -> None:
+        finish: Collectable = Collectable(sprite_path, transform, self.__PLAYER, EventType.FINISHED)
+        self.__add_sprite(finish)
 
-    def add_power_ups(self, power_up_p: PowerUpParams) -> None:
-        for pos in power_up_p.poses:
-            power_up: PowerUp = PowerUp(power_up_p.sprite_path, Transform(power_up_p.size, pos), self.__PLAYER, power_up_p.diff)
-            self.__OBJECTS.append(power_up)
-            self.__SPRITES.add(power_up)
+    def __add_power_up(self, sprite_path: str, transform: Transform, diff: PlayerDiff) -> None:
+        power_up: PowerUp = PowerUp(sprite_path, transform, self.__PLAYER, diff)
+        self.__add_sprite(power_up)
 
-    def add_moving_power_ups(self, power_up_p: MovingPowerUpParams) -> None:
-        for i in range(len(power_up_p.poses)):
-            power_up: MovingPowerUp = MovingPowerUp(power_up_p.sprite_path, Transform(power_up_p.size, power_up_p.poses[i]), self.__PLAYER, power_up_p.diff, power_up_p.time, power_up_p.destinations[i])
-            self.__OBJECTS.append(power_up)
-            self.__INTERPOLATED.append(power_up)
-            self.__SPRITES.add(power_up)
+    def __add_moving_power_up(self, sprite_path: str, transform: Transform, diff: PlayerDiff, time: float, dest: Vector2) -> None:
+        power_up: MovingPowerUp = MovingPowerUp(sprite_path, transform, self.__PLAYER, diff, time, dest)
+        self.__add_sprite(power_up)
+        self.__INTERPOLATED.append(power_up)
 
     def __collect_items(self) -> None:
         collected_events: list[Event] = EventBus.get_events([EventType.POWERED_UP])

@@ -1,13 +1,19 @@
 from typing import Any
 
 class Node:
+    """Class that can check a value to be a certain type."""
     def __init__(self, type: type | tuple[type, ...]) -> None:
         self.type: type | tuple[type, ...] = type
 
     def validate(self, value: Any) -> bool:
+        """Checks if the value is certain type"""
         return isinstance(value, self.type)
 
 class StringNode(Node):
+    """
+    Subtype that checks value to be string or None.
+    None check can be turned by passing respective argument to constructor.
+    """
     def __init__(self, can_be_none: bool = True) -> None:
         super().__init__(str)
         self.can_be_none: bool = can_be_none
@@ -16,6 +22,7 @@ class StringNode(Node):
         return super().validate(value) or (self.can_be_none and value == None)
 
 class NumberNode(Node):
+    """Checks if value is a number."""
     def __init__(self, is_float: bool) -> None:
         types: int | tuple[int, float] = int
         if (is_float):
@@ -26,6 +33,7 @@ class NumberNode(Node):
         return super().validate(value)
 
 class DictNode(Node):
+    """Checks that value is a dict that has certain keys which correspond to values of certain types."""
     def __init__(self) -> None:
         super().__init__(dict)
         self.values: dict[str, type[Node]] = dict()
@@ -45,6 +53,10 @@ class DictNode(Node):
         return True
 
 class ListNode(Node):
+    """
+    Checks if the value is list of certain length and all elements are of certain type.
+    If size equals to 0 then list can have any length.
+    """
     def __init__(self, node: type[Node], size: int = 0) -> None:
         super().__init__(list)
         self.node: type[Node] = node
@@ -59,6 +71,7 @@ class ListNode(Node):
         return True
 
 class VectorNode(ListNode):
+    """Checks if the value can represent vector (list containing 2 numbers)."""
     def __init__(self, is_float: bool) -> None:
         super().__init__(NumberNode(is_float), 2)
 

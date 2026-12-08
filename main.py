@@ -90,13 +90,14 @@ def handle_button_events(old_command: Command) -> None:
 
 pygame.init()
 
-Frame = Frame()
+frame = Frame()
+event_bus = EventBus()
 active: bool = True
 start_ui: UIScreen = get_start_menu()
 current_ui: UIScreen | None = start_ui
 active_level: Level | None = None
 next_command: Command = Command.wait()
-Frame.add_sprite_group(current_ui.SPRITES)
+frame.add_sprite_group(current_ui.SPRITES)
 
 while active:
     for event in pygame.event.get():
@@ -114,7 +115,7 @@ while active:
         handle_button_events(next_command)
 
     if (active_level != None):
-        active_level.logic(int(Frame.fixed_steps()))
+        active_level.logic(int(frame.fixed_steps()))
         if (active_level.state == LevelState.FINISHED):
             set_command(next_command, Command.close_level())
 
@@ -122,28 +123,28 @@ while active:
         case Action.WAIT:
             pass
         case Action.SWITCH_UI:
-            Frame.remove_sprite_group(current_ui.SPRITES)
+            frame.remove_sprite_group(current_ui.SPRITES)
             current_ui = next_command.parameter
-            Frame.add_sprite_group(current_ui.SPRITES)
+            frame.add_sprite_group(current_ui.SPRITES)
         case Action.OPEN_LEVEL:
             try:
                 level = parse_level_file(next_command.parameter)
             except RuntimeError:
                 pass
             else:
-                Frame.clear_sprite_group()
+                frame.clear_sprite_group()
                 active_level = level
-                Frame.add_sprite_group(active_level.SPRITES)
+                frame.add_sprite_group(active_level.SPRITES)
         case Action.CLOSE_LEVEL:
-            Frame.clear_sprite_group()
+            frame.clear_sprite_group()
             active_level = None
             current_ui = start_ui
-            Frame.add_sprite_group(current_ui.SPRITES)
+            frame.add_sprite_group(current_ui.SPRITES)
         case Action.CLOSE_GAME:
             active = False
     next_command = Command.wait()
-    EventBus.clear()
-    Frame.render()
-    Frame.next()
+    event_bus.clear()
+    frame.render()
+    frame.next()
 
 pygame.quit()

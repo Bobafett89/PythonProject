@@ -19,6 +19,13 @@ class Frame:
     __SCREEN: pygame.Surface = None
     __CLOCK: pygame.Clock = None
     __RENDER_GROUPS: list[pygame.sprite.Group] = []
+    __was_created: bool = False
+
+    def __new__(cls) -> Frame:
+        if (cls.__was_created):
+            raise RuntimeError("Can't have more than 1 instance of Frame.")
+        cls.__was_created = True
+        return super().__new__(cls)
 
     def __init__(self) -> None:
         screen_flags = pygame.FULLSCREEN | pygame.SCALED

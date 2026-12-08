@@ -18,8 +18,19 @@ class Event:
     parameter: Any = None
 
 class EventBus:
-    """Class which is used to pass events around."""
+    """
+    Class which is used to pass events around.
+    Can have only one instance.
+    Raises RuntimeError if more than 1 instance created.
+    """
     __EVENTS: list[Event] = []
+    __was_created: bool = False
+
+    def __new__(cls) -> EventBus:
+        if (cls.__was_created):
+            raise RuntimeError("Can't have more than one instance of EventBus.")
+        cls.__was_created = True
+        return super().__new__(cls)
 
     @classmethod
     def publish_event(cls, event_type: EventType, parameter: Any) -> None:
@@ -31,7 +42,6 @@ class EventBus:
         """Get list of events of certain types."""
         return list(filter(lambda event: event.type in types, cls.__EVENTS))
 
-    @classmethod
     def clear(cls) -> None:
         """Clear published events."""
         cls.__EVENTS.clear()

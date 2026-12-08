@@ -13,7 +13,11 @@ class Config:
     screen_size: Vector2 = Vector2(1920, 1080)
 
 class Frame:
-    """Class which contains and manipulates frame data: screen resolution, delta time (time between start of frames), etc."""
+    """
+    Class which contains and manipulates frame data: screen resolution, delta time (time between start of frames), etc.
+    Only 1 instance can be created.
+    Raises RuntimeError if more than 1 instance is created.
+    """
     __dt: float = 0
     __fixed_steps: float = 0
     __SCREEN: pygame.Surface = None
@@ -110,6 +114,7 @@ class BasicSprite(pygame.sprite.Sprite):
 
     def _set_center(self, pos: Vector2) -> None:
         """Centers sprite's image on the certain point."""
+        assert self.rect != None
         pos: Vector2 = round_vector2(vector2_mult(pos, Frame.screen_size()))
         self.rect = self.rect.move_to(center=pos)
 
@@ -124,6 +129,7 @@ class BasicSprite(pygame.sprite.Sprite):
 
     def __rescale(self) -> None:
         """Scales image's size to a screen resolution."""
+        assert self.image != None
         size: Vector2 = round_vector2(vector2_mult(self.size, Frame.screen_size()))
         self.image = pygame.transform.scale(self.image, size)
         self.rect = self.image.get_rect()

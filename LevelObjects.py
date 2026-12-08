@@ -11,12 +11,14 @@ from dataclasses import dataclass
 from typing import Any
 
 class LevelState(Enum):
+    """Enum representing possible states of a level."""
     BUILDING = auto(),
     RUNNING = auto(),
     RESETTING = auto(),
     FINISHED = auto()
     
 class Level:
+    """Class which manages active level."""
     __DEF_TILEMAP_LAYERS: list[str] = ["ground", "hazard"]
 
     def __init__(self, level_params: LevelParams) -> None:
@@ -38,7 +40,9 @@ class Level:
         return self.__state
 
     def __reset_level(self) -> None:
-        self.__set_state(LevelState.BUILDING)
+        """Clears variables and builds level again."""
+        assert self.__state == LevelState.RESETTING
+        self.__state = LevelState.BUILDING
         self.__SPRITES.empty()
         self.__TILEMAP = Tilemap(self.__TILEMAP.SIZE, self.__SPRITES)
         self.__OBJECTS.clear()
@@ -47,6 +51,9 @@ class Level:
         self.__build_level()
 
     def __build_level(self) -> None:
+        """Constructs level from LevelParams."""
+        assert self.__state == LevelState.BUILDING
+
         def to_screen(level_vector: Vector2) -> Vector2:
             return vector2_div(level_vector, self.__PARAMS.size)
 
@@ -90,28 +97,15 @@ class Level:
                 scaled_dest: Vector2 = to_screen(power_up.destinations[i])
                 self.__add_moving_power_up(power_up.sprite_path, scaled_transform, power_up.diff, power_up.time, scaled_dest)
 
-        self.__set_state(LevelState.RUNNING)
-
-    def __set_state(self, new_state: LevelState) -> None:
-        match (new_state):
-            case LevelState.RUNNING:
-                if (self.__state == LevelState.BUILDING):
-                    self.__state = new_state
-            case LevelState.RESETTING:
-                if (self.__state == LevelState.RUNNING):
-                    self.__state = new_state
-            case LevelState.FINISHED:
-                if (self.__state == LevelState.RUNNING):
-                    self.__state = new_state
-            case LevelState.BUILDING:
-                if (self.__state == LevelState.RESETTING or self.__state == LevelState.FINISHED):
-                    self.__state = new_state
+        self.__state = LevelState.RUNNING
 
     def __interpolate_sprite_poses(self) -> None:
+        """Interpolates poses of interpolatable objects."""
         for object in self.__INTERPOLATED:
             object.interpolate_sprite_pos()
 
-    def logic(self, fixed_steps: int) -> None:
+    def update(self, fixed_steps: int) -> None:
+        """Level's behaviour."""
         match (self.__state):
             case LevelState.RUNNING:
                 for object in self.__OBJECTS:
@@ -120,40 +114,48 @@ class Level:
                     for object in self.__OBJECTS:
                         object.fixed_update()
                     if (self.__PLAYER.dead):
-                        self.__set_state(LevelState.RESETTING)
+                        self.__state = LevelState.RESETTING
                     elif (len(EventBus.get_events([EventType.FINISHED])) > 0):
-                        self.__set_state(LevelState.FINISHED)
+                        self.__state = LevelState.FINISHED
                 self.__collect_items()
                 self.__interpolate_sprite_poses()
             case LevelState.RESETTING:
                 self.__reset_level()
 
     def __add_tile(self, sprite_path: str, layer_name: str, tile_pos: Vector2) -> None:
+        """Adds a tile to a tilemap."""
         self.__TILEMAP.add_tile(sprite_path, layer_name, tile_pos)
 
     def __add_sprite(self, sprite: type[BasicSprite]) -> None:
+        """Adds sprite objects to collections."""
         self.__OBJECTS.append(sprite)
         self.__SPRITES.add(sprite)
 
     def __add_player(self, sprite_path: str, transform: Transform, jump: JumpParams, dash: DashParams) -> None:
+        """Adds player object on the level."""
+        assert self.__PLAYER == None, "There can't be more than one player object."
         self.__PLAYER = Player(sprite_path, transform, jump, dash, self.__TILEMAP)
         self.__add_sprite(self.__PLAYER)
         self.__INTERPOLATED.append(self.__PLAYER)
 
     def __add_finish(self, sprite_path: str, transform: Transform) -> None:
+        """Adds finish object on the level."""
         finish: Collectable = Collectable(sprite_path, transform, self.__PLAYER, EventType.FINISHED)
         self.__add_sprite(finish)
 
     def __add_power_up(self, sprite_path: str, transform: Transform, diff: PlayerDiff) -> None:
+        """Adds power up object on the level."""
         power_up: PowerUp = PowerUp(sprite_path, transform, self.__PLAYER, diff)
         self.__add_sprite(power_up)
 
     def __add_moving_power_up(self, sprite_path: str, transform: Transform, diff: PlayerDiff, time: float, dest: Vector2) -> None:
+        """Adds moving power up object on the level."""
         power_up: MovingPowerUp = MovingPowerUp(sprite_path, transform, self.__PLAYER, diff, time, dest)
         self.__add_sprite(power_up)
         self.__INTERPOLATED.append(power_up)
 
     def __collect_items(self) -> None:
+        """Check if power ups were collected and then removes collected ones."""
         collected_events: list[Event] = EventBus.get_events([EventType.POWERED_UP])
         for event in collected_events:
             power_up: PowerUp = event.parameter
@@ -342,6 +344,100 @@ class MovingPowerUp(PowerUp, Interpolatable):
         self.__INTERPOLATOR.update_last_pos(self.pos)
         self._move_by(offset)
         super().fixed_update()
+
+class PhysicsSystem:
+    def __init__(self, speed: float, jump_force: float, gravity: float, dash_dist: float, dash_speed: float) -> None:
+        self.__VELOCITY: Vector2 = Vector2(0, 0)
+        self.__GRAVITY: float = gravity
+        self.__JUMP: JumpInfo = JumpInfo(force=jump_force)
+        self.__DASH: DashInfo = DashInfo(distance=dash_dist, speed=dash_speed)
+        self.__SPEED: float = speed
+        self.__dir: float = 1
+
+    @property
+    def on_ground(self) -> bool:
+        return self.__JUMP.on_ground
+
+    def apply_diff(self, diff: PlayerDiff) -> None:
+        self.__JUMP.air_jumps += diff.air_jumps
+        self.__JUMP.def_air_jumps += diff.def_air_jumps
+        self.__DASH.count += diff.dashes
+        self.__DASH.def_count += diff.def_dashes
+
+    def collide(self, obj: type[BasicSprite], tilemap: Tilemap, layer_name: str) -> None:
+        def hit_floor() -> None:
+            if (self.__VELOCITY.y > 0):
+                self.__JUMP.on_ground = True
+                if (self.__JUMP.air_jumps < self.__JUMP.def_air_jumps):
+                    self.__JUMP.air_jumps = self.__JUMP.def_air_jumps
+                if (self.__DASH.count < self.__DASH.def_count):
+                    self.__DASH.count = self.__DASH.def_count
+
+        def hit_wall() -> None:
+            self.__DASH.is_active = False
+            self.__DASH.destination = None
+
+        def next_state() -> BasicSprite:
+            return BasicSprite(None, Transform(obj.size, obj.pos + self.__VELOCITY))
+
+        if (self.__VELOCITY.y != 0):
+            self.__JUMP.on_ground = False
+        new_state: BasicSprite = next_state()
+        tiles: list[BasicSprite] = tilemap.collides(layer_name, new_state, True)
+        tiles.sort(key = (lambda tile: (tile.pos - obj.pos).length()))
+        for tile in tiles:
+            min_dist: Vector2 = new_state.edge_offset + tile.edge_offset
+            current_disp: Vector2 = tile.pos - obj.pos
+            new_dist: Vector2 = abs_vector2(tile.pos - new_state.pos)
+            if (new_dist.x < min_dist.x and new_dist.y < min_dist.y):
+                epsilon: float = 2 ** (-53)
+                overlap: Vector2 = min_dist - new_dist + Vector2(epsilon, epsilon)
+                offset: Vector2 = Vector2(0, 0)
+                if (abs(current_disp.x) < min_dist.x or (overlap.x >= overlap.y and not abs(current_disp.y) < min_dist.y)):
+                    offset.y = overlap.y * direction(current_disp.y < 0)
+                    hit_floor()
+                else:
+                    offset.x = overlap.x * direction(current_disp.x < 0)
+                    hit_wall()
+                self.__VELOCITY += offset
+                new_state = next_state()
+
+    def apply_grav(self) -> None:
+        if (not self.__DASH.is_active):
+            self.__VELOCITY.y += self.__GRAVITY
+        else:
+            self.__VELOCITY.y = 0
+            self.__JUMP.on_ground = False
+
+    def run(self, dir: float) -> None:
+        if (not self.__DASH.is_active):
+            self.__VELOCITY.x = self.__SPEED * dir
+
+    def dash(self) -> None:
+        dash = self.__DASH
+        if (not dash.is_active and dash.count > 0):
+            dash.is_active = True
+            dash.left = dash.distance
+            dash.count -= 1
+            self.__VELOCITY.x = dash.speed * self.__dir
+
+    def jump(self) -> None:
+        if (not self.__DASH.is_active):
+            if (self.__JUMP.on_ground or self.__JUMP.air_jumps > 0):
+                self.__VELOCITY.y = -self.__JUMP.force
+                if (not self.__JUMP.on_ground):
+                    self.__JUMP.air_jumps -= 1
+
+    def move(self) -> Vector2:
+        if (self.__VELOCITY.x != 0):
+            self.__dir = direction(self.__VELOCITY.x > 0)
+            dash: DashInfo = self.__DASH
+            if (dash.is_active):
+                if (abs(self.__VELOCITY.x) >= dash.left):
+                    self.__VELOCITY.x = dash.left * self.__dir
+                    dash.is_active = False
+                dash.left -= abs(self.__VELOCITY.x)
+        return self.__VELOCITY
 
 @dataclass
 class JumpInfo:
@@ -709,98 +805,4 @@ class DashParams(Params):
             except ValueError:
                 pass
         return result
-
-class PhysicsSystem:
-    def __init__(self, speed: float, jump_force: float, gravity: float, dash_dist: float, dash_speed: float) -> None:
-        self.__VELOCITY: Vector2 = Vector2(0, 0)
-        self.__GRAVITY: float = gravity
-        self.__JUMP: JumpInfo = JumpInfo(force=jump_force)
-        self.__DASH: DashInfo = DashInfo(distance=dash_dist, speed=dash_speed)
-        self.__SPEED: float = speed
-        self.__dir: float = 1
-
-    @property
-    def on_ground(self) -> bool:
-        return self.__JUMP.on_ground
-
-    def apply_diff(self, diff: PlayerDiff) -> None:
-        self.__JUMP.air_jumps += diff.air_jumps
-        self.__JUMP.def_air_jumps += diff.def_air_jumps
-        self.__DASH.count += diff.dashes
-        self.__DASH.def_count += diff.def_dashes
-
-    def collide(self, obj: type[BasicSprite], tilemap: Tilemap, layer_name: str) -> None:
-        def hit_floor() -> None:
-            if (self.__VELOCITY.y > 0):
-                self.__JUMP.on_ground = True
-                if (self.__JUMP.air_jumps < self.__JUMP.def_air_jumps):
-                    self.__JUMP.air_jumps = self.__JUMP.def_air_jumps
-                if (self.__DASH.count < self.__DASH.def_count):
-                    self.__DASH.count = self.__DASH.def_count
-
-        def hit_wall() -> None:
-            self.__DASH.is_active = False
-            self.__DASH.destination = None
-
-        def next_state() -> BasicSprite:
-            return BasicSprite(None, Transform(obj.size, obj.pos + self.__VELOCITY))
-
-        if (self.__VELOCITY.y != 0):
-            self.__JUMP.on_ground = False
-        new_state: BasicSprite = next_state()
-        tiles: list[BasicSprite] = tilemap.collides(layer_name, new_state, True)
-        tiles.sort(key = (lambda tile: (tile.pos - obj.pos).length()))
-        for tile in tiles:
-            min_dist: Vector2 = new_state.edge_offset + tile.edge_offset
-            current_disp: Vector2 = tile.pos - obj.pos
-            new_dist: Vector2 = abs_vector2(tile.pos - new_state.pos)
-            if (new_dist.x < min_dist.x and new_dist.y < min_dist.y):
-                epsilon: float = 2 ** (-53)
-                overlap: Vector2 = min_dist - new_dist + Vector2(epsilon, epsilon)
-                offset: Vector2 = Vector2(0, 0)
-                if (abs(current_disp.x) < min_dist.x or (overlap.x >= overlap.y and not abs(current_disp.y) < min_dist.y)):
-                    offset.y = overlap.y * direction(current_disp.y < 0)
-                    hit_floor()
-                else:
-                    offset.x = overlap.x * direction(current_disp.x < 0)
-                    hit_wall()
-                self.__VELOCITY += offset
-                new_state = next_state()
-
-    def apply_grav(self) -> None:
-        if (not self.__DASH.is_active):
-            self.__VELOCITY.y += self.__GRAVITY
-        else:
-            self.__VELOCITY.y = 0
-            self.__JUMP.on_ground = False
-
-    def run(self, dir: float) -> None:
-        if (not self.__DASH.is_active):
-            self.__VELOCITY.x = self.__SPEED * dir
-
-    def dash(self) -> None:
-        dash = self.__DASH
-        if (not dash.is_active and dash.count > 0):
-            dash.is_active = True
-            dash.left = dash.distance
-            dash.count -= 1
-            self.__VELOCITY.x = dash.speed * self.__dir
-
-    def jump(self) -> None:
-        if (not self.__DASH.is_active):
-            if (self.__JUMP.on_ground or self.__JUMP.air_jumps > 0):
-                self.__VELOCITY.y = -self.__JUMP.force
-                if (not self.__JUMP.on_ground):
-                    self.__JUMP.air_jumps -= 1
-
-    def move(self) -> Vector2:
-        if (self.__VELOCITY.x != 0):
-            self.__dir = direction(self.__VELOCITY.x > 0)
-            dash: DashInfo = self.__DASH
-            if (dash.is_active):
-                if (abs(self.__VELOCITY.x) >= dash.left):
-                    self.__VELOCITY.x = dash.left * self.__dir
-                    dash.is_active = False
-                dash.left -= abs(self.__VELOCITY.x)
-        return self.__VELOCITY
 

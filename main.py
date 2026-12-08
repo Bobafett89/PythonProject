@@ -115,7 +115,7 @@ while active:
         handle_button_events(next_command)
 
     if (active_level != None):
-        active_level.logic(int(frame.fixed_steps()))
+        active_level.update(int(frame.fixed_steps()))
         if (active_level.state == LevelState.FINISHED):
             set_command(next_command, Command.close_level())
 
